@@ -4,12 +4,23 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, label, maximum_filter, minimum_filter
 
 
-def predict(image, sigma=0.0, min_distance=4, threshold=0.25):
+def validated_image(image):
     image = np.asarray(image, dtype=float)
-    if image.ndim != 2 or not np.isfinite(image).all():
-        raise ValueError("Expected a finite 2D image")
-    if sigma < 0 or min_distance < 1 or not 0 <= threshold <= 1:
-        raise ValueError("sigma>=0, min_distance>=1 and 0<=threshold<=1 required")
+    if image.ndim != 2 or not image.size or not np.isfinite(image).all():
+        raise ValueError("Expected a non-empty, finite 2D image")
+    magnitude = np.max(np.abs(image))
+    # Protect percentile interpolation and squared image gradients from overflow.
+    return image / magnitude if magnitude > 1e100 else image
+
+
+def predict(image, sigma=0.0, min_distance=4, threshold=0.25):
+    image = validated_image(image)
+    if (
+        not np.isfinite(sigma) or sigma < 0
+        or not isinstance(min_distance, (int, np.integer)) or min_distance < 1
+        or not 0 <= threshold <= 1
+    ):
+        raise ValueError("Finite sigma>=0, integer min_distance>=1 and 0<=threshold<=1 required")
     lo, hi = np.percentile(image, [1, 99])
     scaled = (image - lo) / max(hi - lo, 1e-12)
     processed = gaussian_filter(scaled, sigma) if sigma else scaled.copy()

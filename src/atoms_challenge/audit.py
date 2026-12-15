@@ -9,15 +9,16 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-from .baseline import predict
+from .baseline import predict, validated_image
 from .data import read_manifest, read_sample
 from .metrics import localization_metrics, pooled
 from .run import compare_columns, write_csv
-from .stability import refine_raw
+from .stability import refine_detections
 
 
 def stress_views(image, seed):
     """Produce deterministic perturbations while preserving the reference grid."""
+    image = validated_image(image)
     lo, hi = np.percentile(image, [1, 99])
     image = (image - lo) / max(hi - lo, 1e-12)
     rng = np.random.default_rng(seed)
@@ -37,6 +38,7 @@ TARGETS = ("f1", "gaussian_f1")
 
 def quality_features(view, points):
     """Measure noise, directional artifacts and irregularity without labels."""
+    view = validated_image(view)
     dx = np.diff(view, axis=1)
     dy = np.diff(view, axis=0)
     x_energy = np.mean(dx**2) if dx.size else 0.0
@@ -56,10 +58,15 @@ def quality_features(view, points):
 
 
 def quality_matrix(rows):
-    return np.array([[float(row[key]) for key in QUALITY_FEATURES] for row in rows])
+    matrix = np.array([[float(row[key]) for key in QUALITY_FEATURES] for row in rows])
+    if matrix.ndim != 2 or not np.isfinite(matrix).all():
+        raise ValueError("Expected non-empty, finite quality features.")
+    return matrix
 
 
 def fit_quality(inputs, targets):
+    if not np.isfinite(targets).all() or np.any((targets < 0) | (targets > 1)):
+        raise ValueError("Training F1 targets must be finite and in [0, 1].")
     mean = inputs.mean(axis=0)
     scale = inputs.std(axis=0)
     scale[scale < 1e-12] = 1
@@ -73,8 +80,67 @@ def fit_quality(inputs, targets):
 
 
 def score_quality(inputs, model):
-    design = (inputs - model["mean"]) / model["scale"]
-    return np.clip(model["intercept"] + design @ model["weights"], 0, 1)
+    with np.errstate(over="ignore", invalid="ignore"):
+        design = (inputs - model["mean"]) / model["scale"]
+        scores = model["intercept"] + design @ model["weights"]
+    if not np.isfinite(scores).all():
+        raise ValueError("Quality model produced a non-finite score.")
+    return np.clip(scores, 0, 1)
+
+
+def load_quality_model(path):
+    artifact = json.loads(Path(path).read_text())
+    if (
+        not isinstance(artifact, dict)
+        or artifact.get("features") != list(QUALITY_FEATURES)
+        or artifact.get("targets") != list(TARGETS)
+    ):
+        raise ValueError("Model uses an incompatible feature or target order.")
+    parameters = artifact.get("parameters")
+    if not isinstance(parameters, dict):
+        raise ValueError("Expected a mapping of model parameters.")
+    model = {}
+    for key, shape in (
+        ("mean", (len(QUALITY_FEATURES),)),
+        ("scale", (len(QUALITY_FEATURES),)),
+        ("intercept", (len(TARGETS),)),
+        ("weights", (len(QUALITY_FEATURES), len(TARGETS))),
+    ):
+        value = np.asarray(parameters.get(key), dtype=float)
+        if value.shape != shape or not np.isfinite(value).all():
+            raise ValueError(f"Invalid model parameter: {key}")
+        model[key] = value
+    if np.any(model["scale"] <= 0):
+        raise ValueError("Model feature scales must be positive.")
+    return model
+
+
+def image_candidates(view):
+    raw = predict(view)
+    smooth = predict(view, sigma=1.0)
+    refined, _, agreement = refine_detections(raw, smooth)
+    features = {
+        "agreement": agreement, "prominence": raw["image_confidence"],
+        **quality_features(view, refined),
+    }
+    return raw["xy"], (refined, smooth["xy"]), features
+
+
+def choose_candidate(coordinates, scores):
+    available = [len(points) > 0 for points in coordinates]
+    if not any(available):
+        return 0, 0.0
+    scores = np.where(available, scores, -np.inf)
+    index = int(np.argmax(scores))
+    return index, float(scores[index])
+
+
+def infer_quality(view, model):
+    """Apply saved parameters to an image without reading reference coordinates."""
+    _, coordinates, features = image_candidates(view)
+    scores = score_quality(quality_matrix([features]), model)[0]
+    index, confidence = choose_candidate(coordinates, scores)
+    return coordinates[index], ("refined", "gaussian")[index], confidence
 
 
 def train_for_transfer(training, evaluation):
@@ -94,7 +160,7 @@ def crossfit_quality(rows, target_keys=("f1",)):
     if len(set(groups)) < 2:
         raise ValueError("Cross-fitting needs at least two independent scene groups.")
     inputs = quality_matrix(rows)
-    targets = np.array([[row[key] for key in target_keys] for row in rows])
+    targets = np.array([[float(row[key]) for key in target_keys] for row in rows])
     scores = np.empty_like(targets)
     for group in sorted(set(groups)):
         held_out = groups == group
@@ -105,6 +171,8 @@ def crossfit_quality(rows, target_keys=("f1",)):
 
 def risk_table(rows):
     """Report image failure risk relative to exact expected random selection."""
+    if not rows:
+        raise ValueError("Cannot score zero images.")
     total_failures = sum(row["f1"] < 0.8 for row in rows)
     result = []
     rankings = ["agreement", "prominence", "random"]
@@ -139,12 +207,11 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
         image, truth = read_sample(dataset, entry)
         views = stress_views(image, 118 + index) if stress else [("original", image)]
         for condition, view in views:
-            raw = predict(view)
-            refined, _, agreement = refine_raw(view)
+            raw, coordinates, features = image_candidates(view)
+            refined, smoothed = coordinates
             if adaptive:
-                smoothed = predict(view, sigma=1.0)
-                gaussian_metrics.append(localization_metrics(smoothed["xy"], truth))
-                coordinate_pairs.append((refined, smoothed["xy"]))
+                gaussian_metrics.append(localization_metrics(smoothed, truth))
+                coordinate_pairs.append(coordinates)
             tags = {
                 "image_id": f'{entry["image_id"]}:{condition}' if stress else entry["image_id"],
                 "group_id": entry["group_id"],
@@ -152,11 +219,10 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
                 "noise_level": entry["noise_level"],
             }
             rows.append({
-                **tags, "agreement": agreement, "prominence": raw["image_confidence"],
-                **quality_features(view, refined),
+                **tags, **features,
                 **localization_metrics(refined, truth),
             })
-            paired = compare_columns(raw["xy"], refined, truth, 2.0)
+            paired = compare_columns(raw, refined, truth, 2.0)
             columns.append({**tags, **{
                 key.replace("gaussian", "refined"): value
                 for key, value in paired.items()
@@ -181,16 +247,16 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
         for row, gaussian, coordinates, (refined_score, gaussian_score) in zip(
             rows, gaussian_metrics, coordinate_pairs, scores
         ):
-            row[score_key] = refined_score
-            use_gaussian = gaussian_score > refined_score
+            row[score_key] = refined_score if len(coordinates[0]) else 0
+            index, confidence = choose_candidate(coordinates, (refined_score, gaussian_score))
+            use_gaussian = index == 1
             row["adaptive_method"] = "gaussian" if use_gaussian else "refined"
-            confidence = max(refined_score, gaussian_score)
             selected.append({
                 **row,
                 **(gaussian if use_gaussian else {}),
                 score_key: confidence,
             })
-            points = coordinates[int(use_gaussian)]
+            points = coordinates[index]
             prefix = {"image_id": row["image_id"], "image_confidence": confidence}
             predictions.extend(
                 [dict(prefix, x=x, y=y, confidence="") for x, y in points]

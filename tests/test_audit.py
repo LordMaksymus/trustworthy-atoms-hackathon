@@ -1,3 +1,7 @@
+import csv
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -55,3 +59,66 @@ def test_transfer_scores_unlabeled_scenes_and_rejects_overlap():
     evaluation[0]["group_id"] = "train-b"
     with pytest.raises(ValueError, match="overlapping"):
         train_for_transfer(training, evaluation)
+
+
+def test_saved_model_inference_matches_exported_predictions(tmp_path):
+    from atoms_challenge.audit import infer_quality, load_quality_model, run
+    from atoms_challenge.data import read_manifest, read_sample
+    from atoms_challenge.prepare import demo
+    from atoms_challenge.run import evaluate
+
+    dataset = demo(tmp_path / "demo")
+    training = tmp_path / "training.csv"
+    with training.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=[*QUALITY_FEATURES, "group_id", "f1", "gaussian_f1"])
+        writer.writeheader()
+        for index, value in enumerate((0.3, 0.7)):
+            writer.writerow({
+                **dict.fromkeys(QUALITY_FEATURES, value), "group_id": f"external-{index}",
+                "f1": value, "gaussian_f1": 1 - value,
+            })
+    out = tmp_path / "report"
+    run(dataset, out, training_rows=training)
+    model = load_quality_model(out / "quality_model.json")
+    with (out / "adaptive_predictions.csv").open(newline="") as stream:
+        predictions = list(csv.DictReader(stream))
+    for entry in read_manifest(dataset, "test"):
+        image, _ = read_sample(dataset, entry)
+        xy, _, confidence = infer_quality(image, model)
+        rows = [row for row in predictions if row["image_id"] == entry["image_id"]]
+        expected = np.asarray([[float(r["x"]), float(r["y"])] for r in rows if r["x"]]).reshape(-1, 2)
+        np.testing.assert_allclose(xy, expected)
+        assert all(float(row["image_confidence"]) == pytest.approx(confidence) for row in rows)
+    results = evaluate(dataset, out / "adaptive_predictions.csv", tmp_path / "scored")
+    assert results["methods"]["participant"]["all_images"]["n_images"] == 12
+
+
+@pytest.mark.parametrize("shape", [(1, 1), (12, 12)])
+def test_empty_detection_has_zero_confidence(shape):
+    from atoms_challenge.audit import infer_quality, load_quality_model
+
+    model = load_quality_model(Path(__file__).parents[1] / "results/transfer-quality-model.json")
+    xy, _, confidence = infer_quality(np.full(shape, 9.0), model)
+    assert xy.shape == (0, 2)
+    assert confidence == 0
+
+
+def test_bad_inputs_and_corrupt_model_are_rejected(tmp_path):
+    from atoms_challenge.audit import load_quality_model
+    from atoms_challenge.baseline import predict
+
+    for image in (np.empty((0, 3)), np.array([[np.inf]]), np.zeros((2, 2, 1))):
+        with pytest.raises(ValueError, match="non-empty, finite 2D"):
+            predict(image)
+    for sigma in (np.nan, np.inf, -1):
+        with pytest.raises(ValueError, match="sigma"):
+            predict(np.zeros((2, 2)), sigma=sigma)
+    with np.errstate(over="raise", invalid="raise"):
+        assert np.isfinite(predict([[1e308, -1e308]])["processed"]).all()
+    original = Path(__file__).parents[1] / "results/transfer-quality-model.json"
+    payload = json.loads(original.read_text())
+    payload["parameters"]["scale"][0] = 0
+    broken = tmp_path / "broken.json"
+    broken.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="scales must be positive"):
+        load_quality_model(broken)

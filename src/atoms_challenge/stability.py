@@ -89,8 +89,10 @@ def stability_scores(image, result, sigma, threshold):
 
 def refine_raw(image):
     """Preserve raw seeds and use corroborated Gaussian positions for refinement."""
-    raw = predict(image)
-    smooth = predict(image, sigma=1.0)
+    return refine_detections(predict(image), predict(image, sigma=1.0))
+
+
+def refine_detections(raw, smooth):
     pairs, shift = match_coordinates(raw["xy"], smooth["xy"], tolerance=1.0)
     raw_index, smooth_index = pairs.T
     refined = raw["xy"].copy()

@@ -134,3 +134,28 @@ not produce a better ranking than agreement at this coverage.
 [Conditions](../results/transfer-by-condition.csv) ·
 [Risk and coverage](../results/transfer-risk-coverage.csv) ·
 [Trained parameters](../results/transfer-quality-model.json)
+
+## Model audit
+
+The saved model can be evaluated on an unlabeled two-dimensional image:
+
+```python
+from atoms_challenge.audit import infer_quality, load_quality_model
+
+model = load_quality_model("results/transfer-quality-model.json")
+xy, method, quality_score = infer_quality(image, model)
+```
+
+The loader rejects incompatible feature or target order, malformed or
+non-finite parameters, and non-positive scaling factors. Inference rejects
+empty or non-finite images, preserves finite arithmetic for extreme image
+intensities, and returns zero confidence when neither detector finds a column.
+Zero confidence is a review signal; empty scenes may be legitimate. The score
+is a ranking estimate, without a probability-of-success interpretation.
+
+Regression checks cover grouped label exclusion, train/evaluation group
+overlap, exact recovery of exported predictions after loading a model,
+scoring coverage, malformed model parameters, and invalid or constant input.
+The checked procedure also reproduced the published experimental baselines
+and the 120-view transfer tables. Group IDs document provenance; they do not
+detect duplicate scenes if files are repackaged under different IDs.
