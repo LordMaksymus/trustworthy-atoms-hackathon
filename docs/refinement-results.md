@@ -63,3 +63,42 @@ failures (65.6%). At 50% coverage both scores accept 14 failures out of 45
 views (31.1%). These results show value over random selection in this stress
 test, without an observed advantage over prominence. The random row is an
 exact expectation, not a draw. See the [coverage table](../results/stress-risk-coverage.csv).
+
+## Scene-held-out adaptive audit
+
+```bash
+python -m atoms_challenge.audit --data data/prepared/experimental --out outputs/audit-stress-crossfit --stress --crossfit
+python -m atoms_challenge.audit --data data/prepared/experimental --out outputs/audit-original-crossfit --crossfit
+```
+
+The adaptive audit uses two ridge predictions of the achieved F1, one for the
+raw-seeded refinement and one for the official Gaussian detector. Inputs are
+raw–Gaussian agreement, peak prominence, relative roughness, directional
+gradient imbalance and nearest-neighbor spacing variability. Standardization
+and regression for each held-out source scene use only the other source
+scenes, including when the held-out scene has multiple perturbed views. The
+method selects the higher predicted F1. That value also ranks the selected
+frames for review. It is a score for ordering frames, without probability
+calibration. The audit emits adaptive coordinates and per-frame scores.
+
+| Evaluation | Raw-seeded refinement F1 | Gaussian F1 | Adaptive F1 |
+|---|---:|---:|---:|
+| 90 stress views | 0.6024 | 0.7240 | 0.7275 |
+| 10 original images | 0.9436 | 0.9274 | 0.9427 |
+
+For the adaptive detector, at 50% stress coverage, the learned ranking admits
+0 failures among 45 accepted views, raw prominence admits 6, and uniform random selection is
+expected to admit 21. At 80% coverage the corresponding counts are 24, 25 and
+33.6 among 72 accepted views. Applying only the learned ranking to the previous
+fixed refinement still admits 41 failures at 80% coverage, the same as its
+other rankings. The improvement comes primarily from changing the detector on
+stress views, and the gain over using Gaussian everywhere is small.
+
+These are exploratory, scene-held-out results within one collection. The
+original-image F1 favors the frozen raw-seeded method. The stress views are
+correlated and generated artificially. This experiment does not establish
+transfer to a new instrument, material, or physical dose series.
+
+[Stress detection](../results/adaptive-stress-detection.csv) ·
+[Stress risk and coverage](../results/adaptive-stress-risk-coverage.csv) ·
+[Original-image detection](../results/adaptive-original-detection.csv)
