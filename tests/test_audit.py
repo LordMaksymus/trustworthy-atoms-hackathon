@@ -147,3 +147,23 @@ def test_candidate_order_survives_score_saturation():
     xy = np.array([[1.0, 1.0]])
     assert choose_candidate((xy, xy), (1.01, 1.1)) == (1, 1.0)
     assert choose_candidate((xy, xy), (-0.2, -0.1)) == (1, 0.0)
+
+
+@pytest.mark.parametrize("defect", ["feature_order", "target_order", "weight_shape", "nonfinite"])
+def test_quality_model_schema_rejects_incompatible_artifacts(tmp_path, defect):
+    from atoms_challenge.audit import load_quality_model
+
+    source = Path(__file__).parents[1] / "results/transfer-quality-model.json"
+    artifact = json.loads(source.read_text())
+    if defect == "feature_order":
+        artifact["features"].reverse()
+    elif defect == "target_order":
+        artifact["targets"].reverse()
+    elif defect == "weight_shape":
+        artifact["parameters"]["weights"].pop()
+    else:
+        artifact["parameters"]["intercept"][0] = float("nan")
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(artifact))
+    with pytest.raises(ValueError):
+        load_quality_model(path)

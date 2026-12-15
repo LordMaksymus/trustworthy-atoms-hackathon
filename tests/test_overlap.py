@@ -27,3 +27,33 @@ def test_shifted_repeat_capture_with_same_shape():
     first = field[5:85, 5:85]
     repeat = 1.4 * field[8:88, 2:82] + rng.normal(0, 0.015, first.shape)
     assert matching_crop(first, repeat) is not None
+
+
+def test_screen_matches_only_the_known_crop_and_writes_valid_csv(tmp_path):
+    import csv
+
+    from atoms_challenge.data import save_dataset
+    from atoms_challenge.overlap import screen
+
+    rng = np.random.default_rng(80)
+    full = gaussian_filter(rng.normal(size=(80, 90)), 0.7)
+
+    def sample(identifier, pixels):
+        return {
+            "image_id": identifier, "image": pixels, "xy": [], "group_id": identifier,
+            "split": "test", "domain": "fixture", "noise_level": "",
+            "pixel_size_nm": "", "source": "fixture",
+        }
+
+    reference = save_dataset([sample("reference", full)], tmp_path / "reference", {})
+    candidate = save_dataset(
+        [sample("crop", full[9:49, 18:68]), sample("unrelated", rng.normal(size=(40, 50)))],
+        tmp_path / "candidate",
+        {},
+    )
+    out = tmp_path / "matches.csv"
+    assert screen(reference, candidate, out) == (1, 2)
+    with out.open(newline="") as stream:
+        match, = csv.DictReader(stream)
+    assert match["candidate"] == "crop"
+    assert (int(match["offset_y"]), int(match["offset_x"])) == (9, 18)
