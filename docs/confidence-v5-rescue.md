@@ -16,3 +16,18 @@ Evaluate every audited experimental SrTiO₃[001] view in Wei at its native reso
 PYTHONPATH=src python -m atoms_challenge.smbfo_rescue --source wei \
   --source-dir data/prepared/wei-experimental --out outputs/confidence-v5-wei
 ```
+
+## Results
+
+| Previously rejected Sm-BFO crop | Missed columns, v4 → v5 | F1, v4 → v5 |
+| --- | ---: | ---: |
+| Sm_10_1-0-1 | 41 → 6 | 0.870 → 0.977 |
+| Sm_20_1-0-1 | 56 → 1 | 0.821 → 0.997 |
+| Sm_20_1-1-2 | 53 → 3 | 0.830 → 0.992 |
+| Sm_20_1-2-2 | 59 → 0 | 0.805 → 1.000 |
+| Sm_20_1-3-0 | 57 → 29 | 0.803 → 0.872 |
+| Sm_20_1-3-1 | 50 → 1 | 0.840 → 0.997 |
+
+The development replay recovered all six. On those 48 Sm-BFO crops the new detector produced 46 successful results, with 42 accepted. Both remaining failures went to review. Pooled detector F1 rose from 0.768 to 0.916. These figures describe development data.
+
+On the FEI Titan, 37 images provided both successes and failures. V4 accepted 25 successes and three failures. V5 accepted 26 successes and three failures and routed eight failures to review. Pooled detector F1 moved from 0.8971 to 0.8985. The three accepted failures were already above the occupancy floor with the original detector, so the rescue path did not affect them. In this cohort the occupancy band allows some sufficiently dense but poorly localized results. Treat the cross-instrument figures as a transfer check on this specific cohort.

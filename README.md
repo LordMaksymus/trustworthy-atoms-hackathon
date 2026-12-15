@@ -82,3 +82,5 @@ The baseline normalizes intensities, optionally applies a Gaussian filter, finds
 Original starter code and documentation: [MIT](LICENSE). ParticleLocSeg and the Wei benchmark retain **CC BY 4.0** licenses; cite the datasets and associated papers listed in [data/README.md](data/README.md). Downloaded datasets and generated outputs are excluded from Git.
 
 See the [Sm-BFO occupancy review and external results](docs/confidence-v4-smbfo.md) and the [earlier cross-material confidence audit](docs/confidence-v3.md).
+
+The [weak-column recovery audit](docs/confidence-v5-rescue.md) covers the six rejected Sm-BFO crops and the frozen FEI Titan comparison.
