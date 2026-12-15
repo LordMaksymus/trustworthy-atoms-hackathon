@@ -33,10 +33,10 @@ def correct_line_offsets(image):
     return image - cols[None, :], "columns"
 
 
-def infer_with_correction(image, model):
+def infer_with_correction(image, model, *, uncorrected=None):
     corrected, axis = correct_line_offsets(image)
     if axis == "none":
-        xy, _, score = infer_quality(image, model)
+        xy, _, score = infer_quality(image, model) if uncorrected is None else uncorrected
         return xy, score, axis
     _, candidates, features = image_candidates(corrected)
     xy = candidates[0]
@@ -52,21 +52,24 @@ def evaluate_correction(dataset, model_file, out):
     predictions = []
     for row in read_manifest(dataset, "test"):
         image, truth = read_sample(dataset, row)
-        old_xy, _, old_score = infer_quality(image, model)
-        xy, score, axis = infer_with_correction(image, model)
-        for method, points, confidence in (
-            ("adaptive", old_xy, old_score), ("stripe_aware", xy, score)
+        original = infer_quality(image, model)
+        old_xy, _, old_score = original
+        xy, score, axis = infer_with_correction(image, model, uncorrected=original)
+        original_metrics = localization_metrics(old_xy, truth)
+        corrected_metrics = localization_metrics(xy, truth) if axis != "none" else original_metrics
+        for method, confidence in (
+            ("adaptive", old_score), ("stripe_aware", score)
         ):
             methods[method].append({
                 "image_id": row["image_id"], "group_id": row["group_id"],
                 "condition": row["noise_level"], "correction": axis if method == "stripe_aware" else "none",
                 "agreement": confidence, "prominence": old_score,
-                **localization_metrics(points, truth),
+                **(corrected_metrics if method == "stripe_aware" else original_metrics),
             })
             if method == "stripe_aware":
                 prefix = {"image_id": row["image_id"], "image_confidence": confidence}
                 predictions.extend(
-                    [dict(prefix, x=x, y=y, confidence="") for x, y in points]
+                    [dict(prefix, x=x, y=y, confidence="") for x, y in xy]
                     or [dict(prefix, x="", y="", confidence="")]
                 )
     write_csv(out / "predictions.csv", predictions)
@@ -82,7 +85,8 @@ def evaluate_correction(dataset, model_file, out):
         for result in risk_table(rows):
             if result["ranking"] in ("agreement", "random"):
                 floor = max(0, result["accepted"] - (len(rows) - result["total_failures"]))
-                risk.append({"method": method, **result, "best_possible_failures": floor})
+                rank = "predicted_quality" if result["ranking"] == "agreement" else "random"
+                risk.append({"method": method, **result, "ranking": rank, "best_possible_failures": floor})
     write_csv(out / "risk_coverage.csv", risk)
     write_csv(out / "frames.csv", [
         {"method": method, **row} for method, rows in methods.items() for row in rows

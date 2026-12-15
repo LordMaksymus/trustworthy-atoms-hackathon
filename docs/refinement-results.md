@@ -215,3 +215,29 @@ different instrument remains unverified.
 [Detection by condition](../results/stripe-holdout-detection.csv) ·
 [Risk and attainable coverage](../results/stripe-holdout-risk_coverage.csv) ·
 [Overlap screen](../results/overlap-screen.csv)
+
+### Official ParticleLocSeg noise ladder
+
+The full 1,052,906,581-byte archive was assembled from HTTP byte ranges and
+verified against the starter's pinned MD5 `5ead6d36c9a12de27d9cc72bd96057a6`.
+The official importer prepared all 6,000 views. The comparison uses all
+4,848 test views from 404 scene groups under the starter's deterministic
+split. The 1,152 validation views were not used to fit either method.
+
+```bash
+python -m atoms_challenge.cli prepare --kind ladder --allow-large --source simulated_SSIM_test_set.pkl --out data/prepared/ladder-full
+python -m atoms_challenge.stripe_audit --data data/prepared/ladder-full --model results/transfer-quality-model.json --out outputs/stripe-official-ladder
+python -m atoms_challenge.cli evaluate --data data/prepared/ladder-full --predictions outputs/stripe-official-ladder/predictions.csv --out outputs/stripe-ladder-rescored
+```
+
+The frozen adaptive method reached **F1 0.9519** and the stripe-aware method
+reached **0.9510**. At the nominal 80% coverage, both retain **52 failing
+views among 3,879 accepted views**. The baseline has 130 failures at full
+coverage, and random selection would retain an expected 104.0 of them at
+the same coverage. The stripe gate triggered on four views and reduced
+full-coverage performance on this benchmark. Keep correction as an optional
+mode for datasets with line offsets. The noise ladder is procedural, which
+limits what this comparison establishes about transfer to another microscope.
+
+[Official ladder detection](../results/stripe-official-ladder-detection.csv) ·
+[Official ladder risk and coverage](../results/stripe-official-ladder-risk-coverage.csv)
