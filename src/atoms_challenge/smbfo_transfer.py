@@ -70,12 +70,12 @@ def reference_alignment(image, xy):
     return len(center), float(np.mean(center > nearby)) if len(center) else 0.
 
 
-def read_source(directory, field):
+def read_source(directory, field, checksums=CHECKSUMS):
     import h5py
 
     root = Path(directory)
-    raw = verified_file(root / f"{field}_HAADF.h5", CHECKSUMS[field][0])
-    labels = verified_file(root / f"{field}_UCParameterization.h5", CHECKSUMS[field][1])
+    raw = verified_file(root / f"{field}_HAADF.h5", checksums[field][0])
+    labels = verified_file(root / f"{field}_UCParameterization.h5", checksums[field][1])
     with h5py.File(raw) as stream:
         image = np.asarray(stream["MainImage"]).T
         pixel_scale = np.asarray(stream["Scale"]).ravel()

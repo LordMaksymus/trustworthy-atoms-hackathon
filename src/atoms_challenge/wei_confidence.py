@@ -46,7 +46,7 @@ def fit(rows):
     x = np.asarray([row["features"] for row in rows])
     y = np.asarray([row["f1"] >= .8 for row in rows], dtype=float)
     counts = Counter(row["group_id"] for row in rows)
-    weights = np.array([1 / counts[row["group_id"]] for row in rows])
+    weights = np.array([row.get("group_weight", 1) / counts[row["group_id"]] for row in rows])
     mean = np.average(x, axis=0, weights=weights)
     scale = np.sqrt(np.average((x - mean)**2, axis=0, weights=weights))
     scale[scale < 1e-10] = 1
