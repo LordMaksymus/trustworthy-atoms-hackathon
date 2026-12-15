@@ -241,3 +241,76 @@ limits what this comparison establishes about transfer to another microscope.
 
 [Official ladder detection](../results/stripe-official-ladder-detection.csv) ·
 [Official ladder risk and coverage](../results/stripe-official-ladder-risk-coverage.csv)
+
+## Scientific evidence audit
+
+The full ladder comparison includes the official raw and Gaussian detectors.
+Each interval resamples 404 source scenes, carrying all 12 associated views
+together. The 1,000 draws use a fixed seed and preserve the pairing between
+methods. These descriptive 95% bootstrap intervals describe variability
+within this cohort. They do not measure transfer to another microscope or
+uncertainty due to reference-label error. The report also gives mean F1 by
+view and by scene, since pooled F1 weights images with more reference or
+predicted columns more heavily.
+
+| Official test policy | F1, full coverage | Failed accepted views at about 80% |
+|---|---:|---:|
+| Raw, baseline score | 0.8288 | 928 / 3,879 |
+| Gaussian, baseline score | 0.9558 | 117 / 3,879 |
+| Adaptive detector, learned score | 0.9519 | 52 / 3,879 |
+| Gaussian, learned score | 0.9558 | 52 / 3,879 |
+| Adaptive detector with stripe correction | 0.9510 | 52 / 3,879 |
+
+The paired adaptive-minus-Gaussian F1 difference is **−0.0040**
+(scene bootstrap interval **−0.0055 to −0.0027**). Choosing Gaussian
+coordinates and applying only the learned rank keeps those same Gaussian
+detections, while reducing accepted failures from 117 to 52 relative to the
+Gaussian baseline score. The paired reduction is 1.68 percentage points
+(scene bootstrap interval 1.13 to 2.17 points). Its accepted failure rate is 1.34%, compared with
+2.60% expected from uniform random acceptance. The scene bootstrap interval
+for the improvement over random is **0.83 to 1.67 percentage points**.
+Nine of the 567 views with a score at least 0.9 still fail the image-level F1
+criterion. The score is a ranking estimate. The top-80% threshold in this
+retrospective audit depends on the cohort and should not be used as a
+universal operating threshold.
+
+To obtain fixed Gaussian detections with their learned quality rank:
+
+```python
+xy, method, quality_score = infer_quality(image, model, detector="gaussian")
+```
+
+This policy is supported for the released synthetic ladder. On the ten real
+ParticleLocSeg views the raw-seeded refinement remains the stronger F1
+choice at 2 px, with fewer missed columns than Gaussian. Rescoring at
+1, 2 and 3 px confirms the trade-off depends on the tolerance. The raw-seeded
+F1 at 1 px is 0.9240 against 0.9017 for raw; at 2 and 3 px the two methods
+tie. The matching radius is in image pixels. The experimental release does
+not supply pixel calibration for comparison in physical units.
+
+Localization alone can miss errors in distances between columns. Among
+482 reference nearest-neighbor edges matched by both methods, raw-seeded
+refinement reduced mean absolute spacing error from **0.3793 to 0.2499 px**.
+The remaining 32 of 514 edges lacked shared endpoints and remain in the
+coverage denominator. These are 2D reference spacings, not validated
+strain, physical bond lengths, or changes in atomic occupancy.
+
+On the 24 procedural stripe scenes the paired F1 gain of correction is
+**0.0474** (scene bootstrap interval **0.0387 to 0.0565**). On the official
+noise ladder it remains an opt-in method. The external experimental Wei
+cohort has not been evaluated. The evidence supports cohort-specific method
+choice, with review for low-confidence measurements.
+
+```bash
+python -m atoms_challenge.cli baseline --data data/prepared/ladder-full --out outputs/fundamental-ladder-baseline
+python -m atoms_challenge.stripe_audit --data data/prepared/ladder-full --model results/transfer-quality-model.json --out outputs/fundamental-fixed-gaussian --include-gaussian-ranked
+python -m atoms_challenge.evidence --frames outputs/fundamental-ladder-baseline/per_image.csv outputs/fundamental-fixed-gaussian/frames.csv --baseline gaussian --out outputs/fundamental-ladder-evidence
+python -m atoms_challenge.structure_audit --data data/prepared/experimental --predictions outputs/experimental/predictions.csv outputs/stability-experimental/predictions.csv --out outputs/fundamental-spacing.csv
+```
+
+[Ladder detection and intervals](../results/evidence-ladder-detection.csv) ·
+[Ladder reliability and cutoff ties](../results/evidence-ladder-reliability.csv) ·
+[Stripe detection and intervals](../results/evidence-stripe-detection.csv) ·
+[Stripe reliability](../results/evidence-stripe-reliability.csv) ·
+[Experimental tolerance sensitivity](../results/evidence-experimental-tolerance.csv) ·
+[Experimental spacing and coverage](../results/evidence-experimental-spacing.csv)

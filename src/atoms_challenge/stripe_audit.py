@@ -44,11 +44,13 @@ def infer_with_correction(image, model, *, uncorrected=None):
     return xy, score, axis
 
 
-def evaluate_correction(dataset, model_file, out):
+def evaluate_correction(dataset, model_file, out, *, include_gaussian_ranked=False):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     model = load_quality_model(model_file)
     methods = {"adaptive": [], "stripe_aware": []}
+    if include_gaussian_ranked:
+        methods["gaussian_ranked"] = []
     predictions = []
     for row in read_manifest(dataset, "test"):
         image, truth = read_sample(dataset, row)
@@ -57,14 +59,16 @@ def evaluate_correction(dataset, model_file, out):
         xy, score, axis = infer_with_correction(image, model, uncorrected=original)
         original_metrics = localization_metrics(old_xy, truth)
         corrected_metrics = localization_metrics(xy, truth) if axis != "none" else original_metrics
-        for method, confidence in (
-            ("adaptive", old_score), ("stripe_aware", score)
-        ):
+        scores = [("adaptive", old_score, original_metrics), ("stripe_aware", score, corrected_metrics)]
+        if include_gaussian_ranked:
+            gaussian, _, rank = infer_quality(image, model, detector="gaussian")
+            scores.append(("gaussian_ranked", rank, localization_metrics(gaussian, truth)))
+        for method, confidence, metrics in scores:
             methods[method].append({
                 "image_id": row["image_id"], "group_id": row["group_id"],
                 "condition": row["noise_level"], "correction": axis if method == "stripe_aware" else "none",
                 "agreement": confidence, "prominence": old_score,
-                **(corrected_metrics if method == "stripe_aware" else original_metrics),
+                **metrics,
             })
             if method == "stripe_aware":
                 prefix = {"image_id": row["image_id"], "image_confidence": confidence}
@@ -98,5 +102,6 @@ if __name__ == "__main__":
     parser.add_argument("--data", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--include-gaussian-ranked", action="store_true")
     args = parser.parse_args()
-    evaluate_correction(args.data, args.model, args.out)
+    evaluate_correction(args.data, args.model, args.out, include_gaussian_ranked=args.include_gaussian_ranked)

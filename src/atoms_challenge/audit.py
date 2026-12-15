@@ -136,10 +136,15 @@ def choose_candidate(coordinates, scores):
     return index, float(np.clip(scores[index], 0, 1))
 
 
-def infer_quality(view, model):
+def infer_quality(view, model, *, detector="adaptive"):
     """Apply saved parameters to an image without reading reference coordinates."""
+    if detector not in ("adaptive", "gaussian"):
+        raise ValueError(f"Unknown detector policy: {detector}")
     _, coordinates, features = image_candidates(view)
     scores = score_quality(quality_matrix([features]), model, bounded=False)[0]
+    if detector == "gaussian":
+        score = float(np.clip(scores[1], 0, 1)) if len(coordinates[1]) else 0.0
+        return coordinates[1], "gaussian", score
     index, confidence = choose_candidate(coordinates, scores)
     return coordinates[index], ("refined", "gaussian")[index], confidence
 

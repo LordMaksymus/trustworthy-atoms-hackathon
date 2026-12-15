@@ -167,3 +167,18 @@ def test_quality_model_schema_rejects_incompatible_artifacts(tmp_path, defect):
     path.write_text(json.dumps(artifact))
     with pytest.raises(ValueError):
         load_quality_model(path)
+
+
+def test_fixed_gaussian_uses_identical_coordinates_with_a_learned_score():
+    from atoms_challenge.audit import infer_quality, load_quality_model
+    from atoms_challenge.baseline import predict
+
+    model = load_quality_model(Path(__file__).parents[1] / "results/transfer-quality-model.json")
+    rng = np.random.default_rng(116)
+    image = rng.normal(size=(64, 64))
+    xy, method, score = infer_quality(image, model, detector="gaussian")
+    np.testing.assert_array_equal(xy, predict(image, sigma=1.0)["xy"])
+    assert method == "gaussian"
+    assert 0 <= score <= 1
+    with pytest.raises(ValueError, match="Unknown detector"):
+        infer_quality(image, model, detector="unknown")
