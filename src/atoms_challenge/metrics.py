@@ -2,7 +2,29 @@
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import min_weight_full_bipartite_matching
+from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
+
+
+def sparse_match(predicted, reference, tolerance):
+    """Use only admissible local edges and a private unmatched edge per prediction."""
+    n, m = len(predicted), len(reference)
+    nearby = cKDTree(predicted).sparse_distance_matrix(
+        cKDTree(reference), tolerance, output_type="coo_matrix"
+    )
+    index = np.arange(n)
+    # Sparse matching ignores explicit zeros. Adding one to every edge retains
+    # exact-coordinate matches and adds the same constant to every solution.
+    graph = coo_matrix((
+        np.r_[1 + nearby.data / tolerance, np.full(n, n + 2.0)],
+        (np.r_[nearby.row, index], np.r_[nearby.col, m + index]),
+    ), shape=(n, m + n)).tocsr()
+    pred, ref = min_weight_full_bipartite_matching(graph)
+    valid = ref < m
+    pred, ref = pred[valid], ref[valid]
+    return np.column_stack((pred, ref)), np.linalg.norm(predicted[pred] - reference[ref], axis=1)
 
 
 def match_coordinates(predicted, reference, tolerance=2.0):
@@ -17,6 +39,8 @@ def match_coordinates(predicted, reference, tolerance=2.0):
     n, m = len(predicted), len(reference)
     if not n or not m:
         return np.empty((0, 2), int), np.empty(0, float)
+    if n * (m + n) > 2_000_000:
+        return sparse_match(predicted, reference, tolerance)
     distance = cdist(predicted, reference)
     # Each valid edge costs <=1. One lost match costs n+1, more than any
     # possible improvement in total distance: cardinality has priority.

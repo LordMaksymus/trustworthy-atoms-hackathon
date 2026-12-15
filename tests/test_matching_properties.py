@@ -3,7 +3,7 @@ from itertools import combinations, permutations
 import numpy as np
 import pytest
 
-from atoms_challenge.metrics import localization_metrics, match_coordinates
+from atoms_challenge.metrics import localization_metrics, match_coordinates, sparse_match
 
 
 def exhaustive_match(predicted, reference, tolerance):
@@ -32,6 +32,21 @@ def test_matching_agrees_with_exhaustive_oracle_on_small_random_cases():
         assert len(np.unique(pairs[:, 0])) == len(np.unique(pairs[:, 1])) == expected_count
         assert np.all(distances <= tolerance)
         assert distances.sum() == pytest.approx(expected_distance)
+        if len(predicted) and len(reference):
+            sparse_pairs, sparse_errors = sparse_match(predicted, reference, tolerance)
+            assert sparse_pairs.shape == (expected_count, 2)
+            assert sparse_errors.sum() == pytest.approx(expected_distance)
+
+
+def test_large_sparse_matching_preserves_exact_and_boundary_edges():
+    predicted = np.column_stack((np.arange(1800) * 10, np.zeros(1800)))
+    reference = predicted.copy()
+    reference[1::2, 1] = 2
+    pairs, errors = match_coordinates(predicted, reference, tolerance=2)
+    np.testing.assert_array_equal(pairs[:, 0], pairs[:, 1])
+    assert len(pairs) == 1800
+    np.testing.assert_array_equal(errors[1::2], 2)
+    np.testing.assert_array_equal(errors[::2], 0)
 
 
 @pytest.mark.parametrize(

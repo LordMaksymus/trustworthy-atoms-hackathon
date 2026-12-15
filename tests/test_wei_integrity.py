@@ -72,6 +72,11 @@ def test_wei_excludes_bad_raw_and_preserves_reference(wei_source, tmp_path, monk
     assert metadata["matches_audited_snapshot"] == audited
     assert metadata["n_images"] == 3
     assert metadata["image_key"] == "/raw"
+    assert metadata["records"] == {
+        "wei-0000": {"material": "WS2"},
+        "wei-0001": {"material": "WS2"},
+        "wei-0144": {"material": "WS2"},
+    }
     assert {e["key"] for e in metadata["excluded_records"]} == prepare.WEI_BAD_RAW_KEYS
     assert len(list((out / "images").glob("*.npz"))) == 3
     assert wei_source.read_bytes() == before

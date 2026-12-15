@@ -351,3 +351,85 @@ python -m atoms_challenge.operating_point --data data/prepared/ladder-full --mod
 [Locked test result](../results/operating-point-test.csv) ·
 [Domain-shift diagnostic](../results/operating-point-domain-shift.csv) ·
 [Scoped policy](../results/operating-point-policy.json)
+
+## External experimental transfer to Wei
+
+Wei et al. report experimental HAADF-STEM acquisition on a probe-corrected
+FEI Titan at 200 keV at UW–Madison. This is a separate experimental cohort.
+Their labels are manually located and refined with a Gaussian fit, and are
+approximate references. The experiments do not isolate microscope effects
+from material, scale, acquisition, or labeling differences. [Wei paper](https://arxiv.org/abs/2207.10173)
+
+The input was downloaded from the file URL published by MDF
+for DOI `10.18126/E73H-3W6N`. The current HTTPS response was 233,921,879 bytes
+with SHA-256 `1734e92c976bc18369fd47bd1b2ab038ccf03c7b661d77167fa0d250d223312f`,
+matching the previously audited snapshot. Its SHA-512 is
+`282fafe832ac466c6fd9c5a6b7a3861b0efdbe7ceee31247cb8850252387663f29e316df432848483b71772f5dc031954ad354a797c3568f0e0951c2db16d204`.
+The MDF file index lists 234,937,363 bytes and a different SHA-512
+(`7970c2075684af2bba809324e337f56e65325aab1b597eaf2ea4a6f4d2fa22ee13f738f425f031ff8deb2958b774fdc10954e716a92a173675c5c5741fdd632b`).
+Therefore these results are for the observed snapshot and cannot be
+attributed to the indexed byte version. The importer used `/raw`, omitted
+the ten known coordinate-to-image mismatches, and kept all remaining
+94 experimental views in evaluation. They form 64 exact-label groups.
+Distinct label groups are not proof of distinct physical acquisitions.
+[MDF catalog](https://acdc.alcf.anl.gov/mdf/detail/foundry_wei_atom_locating_benchmark_v1.1/) ·
+[File URL published by MDF](https://data.materialsdatafacility.org/foundry/foundry_wei_atom_locating_benchmark_v1.1/wei_atom.h5)
+
+### Frozen model and fixed threshold
+
+| Method | Pooled F1 at 2 px | False positives | Missed columns | Views with F1 below 0.8 |
+|---|---:|---:|---:|---:|
+| Raw | 0.2862 | 119,975 | 16,117 | 75 |
+| Raw-seeded refinement | 0.2932 | 119,302 | 15,444 | 73 |
+| Frozen Gaussian with learned ranking | 0.5828 | 38,627 | 9,664 | 53 |
+| Frozen adaptive | 0.5829 | 38,624 | 9,663 | 53 |
+| Physically scaled Gaussian (exploratory) | 0.7819 | 14,266 | 6,380 | 42 |
+| Scale and local background correction (exploratory) | 0.7824 | 15,555 | 5,515 | 38 |
+
+The original fixed 0.75 threshold would accept 42/94 views, of which
+22 fail. Those failures occur in 13 of the 27 accepted label groups.
+For example, the frozen detector scores a garnet frame (`wei-0262`) at
+0.848 despite an image F1 of 0.087. The operational policy correctly
+accepts zero Wei images automatically because its cohort ID excludes Wei.
+The separate exploratory detectors emit no calibrated acceptance score.
+
+### Diagnostics and repair
+
+All 94 images have a pixel calibration, ranging from 2.70 to 43.82 pm/px.
+A fixed 2 px match spans different physical distances. Both 2 px and a
+descriptive 50 pm sensitivity check are reported, as well as mean per-view
+matched error in nm. The latter remains conditional on matched columns.
+The 50 pm summary is a macro mean of per-view F1; it is not directly
+comparable to pooled 2 px F1.
+
+The strongest failure signal was over-detection at high pixel sampling:
+frozen Gaussian F1 was 0.3587 on 33 views at or below 12 pm/px, versus
+0.8876 on 17 above 20 pm/px. Because these bands also differ in specimen and
+conditions, this comparison alone does not identify a causal scale effect.
+A controlled algorithm change on the same images used 16 pm smoothing and
+64 pm minimum peak separation with bounded pixel settings. Its performance
+improved to 0.7674 in the fine-pixel band and 0.7819 overall, with 24,361
+fewer false positives than frozen Gaussian. Removing a broad additive
+background reduced misses further at the expense of additional false
+positives. The mean per-view F1 at 50 pm was 0.7463 for frozen Gaussian,
+0.8456 for physical scaling, and 0.8501 with background correction. No
+Wei labels were used to fit parameters. The two variants are exploratory
+and need independent experimental confirmation before any replacement or
+recalibration decision.
+
+Large real images also exposed the cost of dense assignment. Above the
+allocation threshold the scorer now stores only admissible local edges
+plus one unmatched edge per prediction. It preserves the same
+maximum-cardinality, minimum-distance objective. The official scoring
+entry point reproduced the frozen Gaussian counts and F1 on all 94 views
+after the change.
+
+```bash
+python -m atoms_challenge.cli prepare-wei --source data/raw/wei_atom.h5 --sha256 1734e92c976bc18369fd47bd1b2ab038ccf03c7b661d77167fa0d250d223312f --out data/prepared/wei-experimental
+python -m atoms_challenge.wei_transfer --data data/prepared/wei-experimental --model results/transfer-quality-model.json --policy results/operating-point-policy.json --out outputs/wei-transfer --exploratory
+python -m atoms_challenge.cli evaluate --data data/prepared/wei-experimental --predictions outputs/wei-transfer/predictions.csv --method gaussian_ranked --out outputs/wei-rescore
+```
+
+[Detection by material and scale](../results/wei-detection.csv) ·
+[Frozen threshold transfer](../results/wei-threshold.csv) ·
+[Per-image measurements](../results/wei-frames.csv)

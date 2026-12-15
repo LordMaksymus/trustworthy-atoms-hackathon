@@ -111,7 +111,7 @@ def wei(path, out, expected_sha256):
             UserWarning,
             stacklevel=2,
         )
-    exclusions = []
+    exclusions, records = [], {}
 
     def samples():
         with h5py.File(path, "r") as f:
@@ -166,6 +166,13 @@ def wei(path, out, expected_sha256):
                     if pixel_pm is not None and np.isfinite(pixel_pm) and pixel_pm > 0
                     else ""
                 )
+                material = next(
+                    (value.strip() for field, value in meta.items()
+                     if field.lower() in {"material", "material_orientation"}
+                     and isinstance(value, str) and value.strip()),
+                    "unreported",
+                )
+                records[f"wei-{key}"] = {"material": material}
                 yield dict(
                     image_id=f"wei-{key}",
                     image=image,
@@ -190,6 +197,7 @@ def wei(path, out, expected_sha256):
             "matches_audited_snapshot": audited_snapshot,
             "checksum_note": "Identifies the local download; not an author-confirmed reference checksum.",
             "image_key": "/raw",
+            "records": records,
             "excluded_records": exclusions,
             "coordinate_order": "xy = column,row",
             "coordinate_unit": "pixel",
