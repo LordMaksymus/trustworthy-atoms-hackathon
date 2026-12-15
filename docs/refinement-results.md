@@ -83,7 +83,7 @@ calibration. The audit emits adaptive coordinates and per-frame scores.
 
 | Evaluation | Raw-seeded refinement F1 | Gaussian F1 | Adaptive F1 |
 |---|---:|---:|---:|
-| 90 stress views | 0.6024 | 0.7240 | 0.7275 |
+| 90 stress views | 0.6024 | 0.7240 | 0.7272 |
 | 10 original images | 0.9436 | 0.9274 | 0.9427 |
 
 For the adaptive detector, at 50% stress coverage, the learned ranking admits
@@ -157,5 +157,22 @@ Regression checks cover grouped label exclusion, train/evaluation group
 overlap, exact recovery of exported predictions after loading a model,
 scoring coverage, malformed model parameters, and invalid or constant input.
 The checked procedure also reproduced the published experimental baselines
-and the 120-view transfer tables. Group IDs document provenance; they do not
-detect duplicate scenes if files are repackaged under different IDs.
+and the 120-view transfer tables. The audit also fingerprints original pixels and image shape before adding
+stress perturbations. It rejects exact copies assigned to different groups
+during cross-fitting or shared across training and evaluation. Historical
+training CSVs without fingerprints are checked by group ID only. Pixel hashes
+cannot identify a related crop, rescaled image, or separate acquisition of
+the same physical region.
+
+Detector selection compares unconstrained ridge predictions before bounding
+the reported confidence. This avoids artificial ties when both predictions
+fall outside the F1 range. On the stress audit this corrected one decision and
+changed pooled F1 from 0.7275 to 0.7272. The original-image and procedural transfer
+tables reproduced, as did the stress risk–coverage table.
+
+The CPU detector now evaluates connected peaks inside their bounding boxes
+and checks neighboring spatial buckets during nonmaximum suppression. In a
+local comparison, all exported arrays and scores matched exactly for 60
+seeded images. On one 768 × 768 noise image with 7,377 peaks, detector time
+fell from 10.56 s to 0.25 s. This measures peak detection alone. Coordinate
+matching still uses a dense assignment matrix for crowded frames.

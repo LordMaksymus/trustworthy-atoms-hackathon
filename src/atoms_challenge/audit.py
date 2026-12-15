@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -79,13 +80,13 @@ def fit_quality(inputs, targets):
     return dict(mean=mean, scale=scale, intercept=intercept, weights=weights)
 
 
-def score_quality(inputs, model):
+def score_quality(inputs, model, *, bounded=True):
     with np.errstate(over="ignore", invalid="ignore"):
         design = (inputs - model["mean"]) / model["scale"]
         scores = model["intercept"] + design @ model["weights"]
     if not np.isfinite(scores).all():
         raise ValueError("Quality model produced a non-finite score.")
-    return np.clip(scores, 0, 1)
+    return np.clip(scores, 0, 1) if bounded else scores
 
 
 def load_quality_model(path):
@@ -132,40 +133,63 @@ def choose_candidate(coordinates, scores):
         return 0, 0.0
     scores = np.where(available, scores, -np.inf)
     index = int(np.argmax(scores))
-    return index, float(scores[index])
+    return index, float(np.clip(scores[index], 0, 1))
 
 
 def infer_quality(view, model):
     """Apply saved parameters to an image without reading reference coordinates."""
     _, coordinates, features = image_candidates(view)
-    scores = score_quality(quality_matrix([features]), model)[0]
+    scores = score_quality(quality_matrix([features]), model, bounded=False)[0]
     index, confidence = choose_candidate(coordinates, scores)
     return coordinates[index], ("refined", "gaussian")[index], confidence
 
 
-def train_for_transfer(training, evaluation):
+def source_digest(image):
+    """Fingerprint the source pixels, excluding scene and file names."""
+    data = np.ascontiguousarray(image, dtype="<f8")
+    digest = hashlib.sha256()
+    digest.update(np.asarray(data.shape, dtype="<i8").tobytes())
+    digest.update(memoryview(data).cast("B"))
+    return digest.hexdigest()
+
+
+def source_groups(rows):
+    groups = {}
+    for row in rows:
+        fingerprint = row.get("source_sha256")
+        if fingerprint:
+            group = row["group_id"]
+            if groups.setdefault(fingerprint, group) != group:
+                raise ValueError("Identical source pixels appear under different scene groups.")
+    return groups
+
+
+def train_for_transfer(training, evaluation, *, bounded=True):
     train_groups = {row["group_id"] for row in training}
     if len(train_groups) < 2:
         raise ValueError("Training requires at least two source scene groups.")
     if train_groups & {row["group_id"] for row in evaluation}:
         raise ValueError("Training and evaluation contain overlapping scene groups.")
+    if source_groups(training).keys() & source_groups(evaluation).keys():
+        raise ValueError("Training and evaluation share identical source pixels.")
     targets = np.array([[float(row[key]) for key in TARGETS] for row in training])
     model = fit_quality(quality_matrix(training), targets)
-    return score_quality(quality_matrix(evaluation), model), model
+    return score_quality(quality_matrix(evaluation), model, bounded=bounded), model
 
 
-def crossfit_quality(rows, target_keys=("f1",)):
+def crossfit_quality(rows, target_keys=("f1",), *, bounded=True):
     """Rank by F1 predicted without labels from any variant of the scored scene."""
     groups = np.array([row["group_id"] for row in rows])
     if len(set(groups)) < 2:
         raise ValueError("Cross-fitting needs at least two independent scene groups.")
+    source_groups(rows)
     inputs = quality_matrix(rows)
     targets = np.array([[float(row[key]) for key in target_keys] for row in rows])
     scores = np.empty_like(targets)
     for group in sorted(set(groups)):
         held_out = groups == group
         model = fit_quality(inputs[~held_out], targets[~held_out])
-        scores[held_out] = score_quality(inputs[held_out], model)
+        scores[held_out] = score_quality(inputs[held_out], model, bounded=bounded)
     return scores
 
 
@@ -205,6 +229,7 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
     adaptive = crossfit or training_rows is not None
     for index, entry in enumerate(read_manifest(dataset, "test")):
         image, truth = read_sample(dataset, entry)
+        fingerprint = source_digest(image)
         views = stress_views(image, 118 + index) if stress else [("original", image)]
         for condition, view in views:
             raw, coordinates, features = image_candidates(view)
@@ -215,6 +240,7 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
             tags = {
                 "image_id": f'{entry["image_id"]}:{condition}' if stress else entry["image_id"],
                 "group_id": entry["group_id"],
+                "source_sha256": fingerprint,
                 "condition": condition,
                 "noise_level": entry["noise_level"],
             }
@@ -232,12 +258,12 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
             row["gaussian_f1"] = gaussian["f1"]
         score_key = "crossfit_quality"
         if training_rows is None:
-            scores = crossfit_quality(rows, TARGETS)
+            scores = crossfit_quality(rows, TARGETS, bounded=False)
         else:
             score_key = "transfer_quality"
             with Path(training_rows).open(newline="") as stream:
                 training = list(csv.DictReader(stream))
-            scores, model = train_for_transfer(training, rows)
+            scores, model = train_for_transfer(training, rows, bounded=False)
             (out / "quality_model.json").write_text(json.dumps({
                 "features": QUALITY_FEATURES,
                 "targets": TARGETS,
@@ -247,7 +273,7 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
         for row, gaussian, coordinates, (refined_score, gaussian_score) in zip(
             rows, gaussian_metrics, coordinate_pairs, scores
         ):
-            row[score_key] = refined_score if len(coordinates[0]) else 0
+            row[score_key] = float(np.clip(refined_score, 0, 1)) if len(coordinates[0]) else 0
             index, confidence = choose_candidate(coordinates, (refined_score, gaussian_score))
             use_gaussian = index == 1
             row["adaptive_method"] = "gaussian" if use_gaussian else "refined"
@@ -269,11 +295,12 @@ def run(dataset, out, stress=False, crossfit=False, training_rows=None):
         write_csv(out / "detection_summary.csv", [
             {"method": name, **pooled(metrics)} for name, metrics in methods
         ])
-        strata = sorted({row["noise_level"] or row["condition"] for row in rows})
+        stratum_key = "condition" if stress else "noise_level"
+        strata = sorted({row[stratum_key] or row["condition"] for row in rows})
         write_csv(out / "detection_by_condition.csv", [
             {"condition": stratum, "method": name, **pooled([
                 result for row, result in zip(rows, metrics)
-                if (row["noise_level"] or row["condition"]) == stratum
+                if (row[stratum_key] or row["condition"]) == stratum
             ])}
             for stratum in strata
             for name, metrics in methods

@@ -122,3 +122,28 @@ def test_bad_inputs_and_corrupt_model_are_rejected(tmp_path):
     broken.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match="scales must be positive"):
         load_quality_model(broken)
+
+
+def test_identical_source_under_another_id_is_detected():
+    from atoms_challenge.audit import source_digest
+
+    image = np.arange(12.0).reshape(3, 4)
+    fingerprint = source_digest(image)
+    assert source_digest(np.asfortranarray(image)) == fingerprint
+    assert source_digest(image.reshape(4, 3)) != fingerprint
+    row = {**dict.fromkeys(QUALITY_FEATURES, 0.6), "f1": 0.5, "gaussian_f1": 0.7}
+    a = {**row, "group_id": "a", "source_sha256": fingerprint}
+    b = {**row, "group_id": "b", "source_sha256": source_digest(image + 1)}
+    renamed = {**a, "group_id": "renamed"}
+    with pytest.raises(ValueError, match="identical source pixels"):
+        train_for_transfer([a, b], [renamed])
+    with pytest.raises(ValueError, match="different scene groups"):
+        crossfit_quality([a, renamed])
+
+
+def test_candidate_order_survives_score_saturation():
+    from atoms_challenge.audit import choose_candidate
+
+    xy = np.array([[1.0, 1.0]])
+    assert choose_candidate((xy, xy), (1.01, 1.1)) == (1, 1.0)
+    assert choose_candidate((xy, xy), (-0.2, -0.1)) == (1, 0.0)

@@ -1,7 +1,7 @@
 """A deliberately simple CPU baseline; confidence is an uncalibrated heuristic."""
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, label, maximum_filter, minimum_filter
+from scipy.ndimage import find_objects, gaussian_filter, label, maximum_filter, minimum_filter
 
 
 def validated_image(image):
@@ -33,17 +33,28 @@ def predict(image, sigma=0.0, min_distance=4, threshold=0.25):
         & (processed - floor > 1e-8)
     )
     # Each equal-valued plateau produces at most one candidate.
-    labels, count = label(mask)
+    labels, _ = label(mask)
     candidates = []
-    for k in range(1, count + 1):
-        rows, cols = np.where(labels == k)
+    for k, bounds in enumerate(find_objects(labels), start=1):
+        rows, cols = np.where(labels[bounds] == k)
+        rows += bounds[0].start
+        cols += bounds[1].start
         j = int(np.argmax(processed[rows, cols]))
         candidates.append((processed[rows[j], cols[j]], int(rows[j]), int(cols[j])))
     # Explicit nonmaximum suppression resolves equal-height peaks deterministically.
     kept = []
+    buckets = {}
     for _, row, col in sorted(candidates, key=lambda x: (-x[0], x[1], x[2])):
-        if all((row - r) ** 2 + (col - c) ** 2 >= min_distance**2 for r, c in kept):
+        by, bx = row // min_distance, col // min_distance
+        neighbors = (
+            point
+            for gy in range(by - 1, by + 2)
+            for gx in range(bx - 1, bx + 2)
+            for point in buckets.get((gy, gx), ())
+        )
+        if all((row - r) ** 2 + (col - c) ** 2 >= min_distance**2 for r, c in neighbors):
             kept.append((row, col))
+            buckets.setdefault((by, bx), []).append((row, col))
     residual = scaled - gaussian_filter(scaled, 1)
     noise = np.median(np.abs(residual - np.median(residual))) / 0.6745
     points, confidences = [], []
