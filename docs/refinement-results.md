@@ -314,3 +314,40 @@ python -m atoms_challenge.structure_audit --data data/prepared/experimental --pr
 [Stripe reliability](../results/evidence-stripe-reliability.csv) ·
 [Experimental tolerance sensitivity](../results/evidence-experimental-tolerance.csv) ·
 [Experimental spacing and coverage](../results/evidence-experimental-spacing.csv)
+
+## Locked review threshold and domain shift
+
+The top-80% comparison is retrospective: a score cutoff chosen separately on
+each test batch cannot be deployed on a single incoming image. To measure a
+fixed decision rule, the Gaussian ranking model stays frozen and candidate
+thresholds 0.50–0.95 are assessed on the 96 official validation scenes.
+A scene fails if at least one of its accepted views has F1 below 0.8. The
+rule chooses the highest-coverage threshold whose one-sided binomial upper
+bound is at most an illustrative 10% scene-risk budget, with Bonferroni
+adjustment for the ten candidates. This analysis assumes independent,
+exchangeable source scenes within the specified cohort. If no threshold
+qualifies, every view goes to review.
+
+The validation-selected threshold **0.75** was written to disk before test
+images were scored. On the 404 official held-out scenes it accepted 2,847
+of 4,848 views (58.7%); 37 accepted views failed in 8 of 404 accepted scenes
+(1.98%; one-sided 95% upper bound 3.54%). These estimates apply to the
+released ParticleLocSeg synthetic sampling protocol and the specified
+scene-level endpoint.
+
+As a domain-shift diagnostic, forcibly applying the same threshold to the
+separate procedural stripe cohort accepted 43 of 120 views, with 29 failed
+accepted views in 19 of 24 scenes. A common numerical score threshold did
+not transfer. The deployment helper therefore returns a review decision
+when the caller cannot verify the policy's cohort and model identifiers.
+An identifier is a provenance requirement, not an image-based detector
+of an unfamiliar microscope or artifact.
+
+```bash
+python -m atoms_challenge.operating_point --data data/prepared/ladder-full --model results/transfer-quality-model.json --cohort-id particlelocseg-ladder:5ead6d36c9a12de27d9cc72bd96057a6 --out outputs/locked-operating-point
+```
+
+[Validation thresholds](../results/operating-point-validation.csv) ·
+[Locked test result](../results/operating-point-test.csv) ·
+[Domain-shift diagnostic](../results/operating-point-domain-shift.csv) ·
+[Scoped policy](../results/operating-point-policy.json)
