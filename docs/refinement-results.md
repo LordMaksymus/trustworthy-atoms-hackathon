@@ -433,3 +433,34 @@ python -m atoms_challenge.cli evaluate --data data/prepared/wei-experimental --p
 [Detection by material and scale](../results/wei-detection.csv) ·
 [Frozen threshold transfer](../results/wei-threshold.csv) ·
 [Per-image measurements](../results/wei-frames.csv)
+
+### Material-held-out detector selection on Wei
+
+The experiment compares nine fixed detector settings. For each held-out
+material family it selects the setting using only other families and drops
+any reference group shared with the held-out family from development.
+The selection objective weights distinct reference-coordinate groups
+equally. Families merge acquisition orientations and layer counts like
+WS2 and WS2_1L. This is an internal comparison of a previously examined
+cohort. Another experimental collection is needed to validate a frozen
+choice. The score threshold from ParticleLocSeg remains scoped to its
+original cohort.
+
+Every fold selected the same setting: subtract slowly varying local
+background, smooth with a target width of 28 pm, use a minimum peak
+separation of 85 pm, and apply a normalized threshold of 0.18. Pixel
+settings are bounded as documented in the implementation. Compared with
+the previous local-background method, pooled F1 at 2 px increased from
+**0.7824 to 0.8836**. False positives fell from **15,555 to 6,549** and missed
+columns fell from **5,515 to 3,866**. Views below F1 0.8 fell from **38 to 22**.
+At 50 pm the mean view F1 increased from **0.8501 to 0.8724**. Exported
+coordinates reproduce the counts with the official localization scorer.
+A constant score in that export satisfies the scorer format only.
+
+```bash
+python -m atoms_challenge.wei_grouped --data data/prepared/wei-experimental --out outputs/wei-grouped
+python -m atoms_challenge.cli evaluate --data data/prepared/wei-experimental --predictions outputs/wei-grouped/predictions.csv --out outputs/wei-grouped-rescore
+```
+
+[Detector comparison](../results/wei-grouped-comparison.csv) ·
+[Per-view held-out results](../results/wei-grouped-selected.csv)
