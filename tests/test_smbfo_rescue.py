@@ -1,0 +1,33 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from atoms_challenge import smbfo_rescue
+
+POLICY = json.loads((Path(__file__).parents[1] / "results/confidence-v5-rescue.json").read_text())
+
+
+def test_rectangular_image_uses_correct_interior():
+    points = [[4, 4], [195, 95], [196, 95], [195, 96]]
+    np.testing.assert_array_equal(smbfo_rescue.interior(points, (100, 200)), points[:2])
+
+
+@pytest.mark.parametrize("clustered,accepted", [(False, True), (True, False)])
+def test_rescue_keeps_occupancy_and_checks_near_duplicate_peaks(monkeypatch, clustered, accepted):
+    # A 2 by 2 nm interior expects 50 columns at the fixed 0.4 nm repeat.
+    points = np.array([(x, y) for x in range(10, 100, 10) for y in range(10, 65, 10)],
+                      dtype=float)[:50]
+    if clustered:
+        points[1] = points[0] + [1, 0]
+
+    def detect(image, pixel_nm, settings):
+        return points[:25] if settings == POLICY["base_detector"] else points
+
+    monkeypatch.setattr(smbfo_rescue, "detector", detect)
+    _, _, old, new, _, ratio, _, rescued = smbfo_rescue.evaluate_crop(
+        np.zeros((108, 108)), .02, POLICY
+    )
+    assert rescued and old == pytest.approx(.5) and ratio == pytest.approx(1)
+    assert (new >= POLICY["minimum_occupancy"]) == accepted
