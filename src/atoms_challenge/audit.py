@@ -1,6 +1,8 @@
 """Audit frozen refinement under stress or on a prepared held-out dataset."""
 
 import argparse
+import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +32,7 @@ def stress_views(image, seed):
 
 
 QUALITY_FEATURES = ("agreement", "prominence", "roughness", "directionality", "spacing_mad")
+TARGETS = ("f1", "gaussian_f1")
 
 
 def quality_features(view, points):
@@ -52,29 +55,52 @@ def quality_features(view, points):
     }
 
 
+def quality_matrix(rows):
+    return np.array([[float(row[key]) for key in QUALITY_FEATURES] for row in rows])
+
+
+def fit_quality(inputs, targets):
+    mean = inputs.mean(axis=0)
+    scale = inputs.std(axis=0)
+    scale[scale < 1e-12] = 1
+    design = (inputs - mean) / scale
+    intercept = targets.mean(axis=0)
+    weights = np.linalg.solve(
+        design.T @ design + 5 * np.eye(len(QUALITY_FEATURES)),
+        design.T @ (targets - intercept),
+    )
+    return dict(mean=mean, scale=scale, intercept=intercept, weights=weights)
+
+
+def score_quality(inputs, model):
+    design = (inputs - model["mean"]) / model["scale"]
+    return np.clip(model["intercept"] + design @ model["weights"], 0, 1)
+
+
+def train_for_transfer(training, evaluation):
+    train_groups = {row["group_id"] for row in training}
+    if len(train_groups) < 2:
+        raise ValueError("Training requires at least two source scene groups.")
+    if train_groups & {row["group_id"] for row in evaluation}:
+        raise ValueError("Training and evaluation contain overlapping scene groups.")
+    targets = np.array([[float(row[key]) for key in TARGETS] for row in training])
+    model = fit_quality(quality_matrix(training), targets)
+    return score_quality(quality_matrix(evaluation), model), model
+
+
 def crossfit_quality(rows, target_keys=("f1",)):
     """Rank by F1 predicted without labels from any variant of the scored scene."""
     groups = np.array([row["group_id"] for row in rows])
     if len(set(groups)) < 2:
         raise ValueError("Cross-fitting needs at least two independent scene groups.")
-    inputs = np.array([[row[key] for key in QUALITY_FEATURES] for row in rows])
+    inputs = quality_matrix(rows)
     targets = np.array([[row[key] for key in target_keys] for row in rows])
     scores = np.empty_like(targets)
     for group in sorted(set(groups)):
         held_out = groups == group
-        train = inputs[~held_out]
-        mean = train.mean(axis=0)
-        scale = train.std(axis=0)
-        scale[scale < 1e-12] = 1
-        design = (train - mean) / scale
-        target = targets[~held_out]
-        # A fixed ridge penalty stabilizes fits to few source scenes.
-        weights = np.linalg.solve(
-            design.T @ design + 5 * np.eye(len(QUALITY_FEATURES)),
-            design.T @ (target - target.mean(axis=0)),
-        )
-        scores[held_out] = target.mean(axis=0) + (inputs[held_out] - mean) / scale @ weights
-    return np.clip(scores, 0, 1)
+        model = fit_quality(inputs[~held_out], targets[~held_out])
+        scores[held_out] = score_quality(inputs[held_out], model)
+    return scores
 
 
 def risk_table(rows):
@@ -84,6 +110,8 @@ def risk_table(rows):
     rankings = ["agreement", "prominence", "random"]
     if all("crossfit_quality" in row for row in rows):
         rankings.insert(0, "crossfit_quality")
+    if all("transfer_quality" in row for row in rows):
+        rankings.insert(0, "transfer_quality")
     for target in (0.25, 0.5, 0.75, 0.8, 1.0):
         count = int(np.ceil(len(rows) * target))
         for ranking in rankings:
@@ -101,23 +129,24 @@ def risk_table(rows):
     return result
 
 
-def run(dataset, out, stress=False, crossfit=False):
+def run(dataset, out, stress=False, crossfit=False, training_rows=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     rows, columns = [], []
     gaussian_metrics, coordinate_pairs = [], []
+    adaptive = crossfit or training_rows is not None
     for index, entry in enumerate(read_manifest(dataset, "test")):
         image, truth = read_sample(dataset, entry)
         views = stress_views(image, 118 + index) if stress else [("original", image)]
         for condition, view in views:
             raw = predict(view)
             refined, _, agreement = refine_raw(view)
-            if crossfit:
+            if adaptive:
                 smoothed = predict(view, sigma=1.0)
                 gaussian_metrics.append(localization_metrics(smoothed["xy"], truth))
                 coordinate_pairs.append((refined, smoothed["xy"]))
             tags = {
-                "image_id": f'{entry["image_id"]}:{condition}',
+                "image_id": f'{entry["image_id"]}:{condition}' if stress else entry["image_id"],
                 "group_id": entry["group_id"],
                 "condition": condition,
                 "noise_level": entry["noise_level"],
@@ -132,22 +161,34 @@ def run(dataset, out, stress=False, crossfit=False):
                 key.replace("gaussian", "refined"): value
                 for key, value in paired.items()
             }})
-    if crossfit:
+    if adaptive:
         for row, gaussian in zip(rows, gaussian_metrics):
             row["gaussian_f1"] = gaussian["f1"]
-        scores = crossfit_quality(rows, ("f1", "gaussian_f1"))
+        score_key = "crossfit_quality"
+        if training_rows is None:
+            scores = crossfit_quality(rows, TARGETS)
+        else:
+            score_key = "transfer_quality"
+            with Path(training_rows).open(newline="") as stream:
+                training = list(csv.DictReader(stream))
+            scores, model = train_for_transfer(training, rows)
+            (out / "quality_model.json").write_text(json.dumps({
+                "features": QUALITY_FEATURES,
+                "targets": TARGETS,
+                "parameters": {key: value.tolist() for key, value in model.items()},
+            }, indent=2) + "\n")
         selected, predictions = [], []
         for row, gaussian, coordinates, (refined_score, gaussian_score) in zip(
             rows, gaussian_metrics, coordinate_pairs, scores
         ):
-            row["crossfit_quality"] = refined_score
+            row[score_key] = refined_score
             use_gaussian = gaussian_score > refined_score
             row["adaptive_method"] = "gaussian" if use_gaussian else "refined"
             confidence = max(refined_score, gaussian_score)
             selected.append({
                 **row,
                 **(gaussian if use_gaussian else {}),
-                "crossfit_quality": confidence,
+                score_key: confidence,
             })
             points = coordinates[int(use_gaussian)]
             prefix = {"image_id": row["image_id"], "image_confidence": confidence}
@@ -158,11 +199,18 @@ def run(dataset, out, stress=False, crossfit=False):
         write_csv(out / "adaptive_predictions.csv", predictions)
         write_csv(out / "adaptive_frames.csv", selected)
         write_csv(out / "adaptive_risk_coverage.csv", risk_table(selected))
+        methods = (("refined", rows), ("gaussian", gaussian_metrics), ("adaptive", selected))
         write_csv(out / "detection_summary.csv", [
-            {"method": name, **pooled(metrics)}
-            for name, metrics in (
-                ("refined", rows), ("gaussian", gaussian_metrics), ("adaptive", selected)
-            )
+            {"method": name, **pooled(metrics)} for name, metrics in methods
+        ])
+        strata = sorted({row["noise_level"] or row["condition"] for row in rows})
+        write_csv(out / "detection_by_condition.csv", [
+            {"condition": stratum, "method": name, **pooled([
+                result for row, result in zip(rows, metrics)
+                if (row["noise_level"] or row["condition"]) == stratum
+            ])}
+            for stratum in strata
+            for name, metrics in methods
         ])
     write_csv(out / "frames.csv", rows)
     write_csv(out / "paired_columns.csv", columns)
@@ -175,6 +223,8 @@ if __name__ == "__main__":
     parser.add_argument("--data", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--stress", action="store_true")
-    parser.add_argument("--crossfit", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--crossfit", action="store_true")
+    mode.add_argument("--training-rows", help="Labeled frames.csv from a separate development dataset")
     args = parser.parse_args()
-    run(args.data, args.out, args.stress, args.crossfit)
+    run(args.data, args.out, args.stress, args.crossfit, args.training_rows)

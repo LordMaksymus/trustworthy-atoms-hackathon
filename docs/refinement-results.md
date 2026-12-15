@@ -102,3 +102,35 @@ transfer to a new instrument, material, or physical dose series.
 [Stress detection](../results/adaptive-stress-detection.csv) ·
 [Stress risk and coverage](../results/adaptive-stress-risk-coverage.csv) ·
 [Original-image detection](../results/adaptive-original-detection.csv)
+
+## Frozen model transfer to new procedural scenes
+
+```bash
+python -m atoms_challenge.audit --data data/prepared/experimental --out outputs/audit-crossfit --stress --crossfit
+python -m atoms_challenge.transfer_fixture --out data/prepared/procedural-transfer
+python -m atoms_challenge.audit --data data/prepared/procedural-transfer --out outputs/transfer-benchmark --training-rows outputs/audit-crossfit/frames.csv
+python -m atoms_challenge.cli evaluate --data data/prepared/procedural-transfer --predictions outputs/transfer-benchmark/adaptive_predictions.csv --out outputs/transfer-rescored
+```
+
+The deployment-style check fits one model on the 90 ParticleLocSeg development
+views. It saves the feature standardization, model parameters and target order
+to JSON. The new evaluation data contain 24 independently generated square,
+triangular and dislocated interface lattices, with five conditions per scene.
+Conditions include shot noise, row and column offsets, and defocus with noise.
+The evaluation labels are used only for scoring. The grouped guard rejects
+overlap with the training scene IDs. The simulator operates in image space,
+so this experiment does not validate transfer to another microscope.
+
+The adaptive method reaches **F1 0.5822**, compared with **0.5574** for Gaussian
+and **0.5248** for raw-seeded refinement. It finds **261** more true columns
+than Gaussian, with **71** more false detections. Mean matched error is
+**0.4743 px**, versus **0.4719 px** for Gaussian. The official scorer reproduced
+these results from the exported coordinates. At 80% coverage, predicted quality
+and agreement each retain 72 failing views, prominence retains 73, and random
+selection is expected to retain 76.8. The aggregate detection improvement did
+not produce a better ranking than agreement at this coverage.
+
+[Detection](../results/transfer-detection.csv) ·
+[Conditions](../results/transfer-by-condition.csv) ·
+[Risk and coverage](../results/transfer-risk-coverage.csv) ·
+[Trained parameters](../results/transfer-quality-model.json)
