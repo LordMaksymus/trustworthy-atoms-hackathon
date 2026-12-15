@@ -78,9 +78,15 @@ def run(views, policy, output):
     if "maximum_base_close_fraction" in policy:
         methods.append("v6")
     for identity, group, image, truth, pixel_nm in views:
-        base, selected, base_score, score, base_occupancy, fraction, clustered, rescued = (
-            evaluate_crop(image, pixel_nm, policy)
-        )
+        nonfinite = int(np.count_nonzero(~np.isfinite(image)))
+        if nonfinite:
+            base = selected = np.empty((0, 2))
+            base_score = score = base_occupancy = fraction = clustered = 0.
+            rescued = False
+        else:
+            base, selected, base_score, score, base_occupancy, fraction, clustered, rescued = (
+                evaluate_crop(image, pixel_nm, policy)
+            )
         reference = interior(truth, image.shape)
         original = localization_metrics(base, reference, pixel_size_nm=pixel_nm)
         revised = localization_metrics(selected, reference, pixel_size_nm=pixel_nm) if rescued else original
@@ -99,7 +105,7 @@ def run(views, policy, output):
             records.append({
                 "image_id": identity, "group_id": group, "method": method,
                 "score": value, "rescued": rescued and method != "v4",
-                "occupancy": ratio,
+                "occupancy": ratio, "nonfinite_pixels": nonfinite,
                 "close_fraction": clustered if method != "v4" else None,
                 **metrics, "base_f1": original["f1"],
             })
@@ -112,6 +118,7 @@ def run(views, policy, output):
             "successful_rejected": sum(r["f1"] >= .8 and r["score"] < cutoff for r in chosen),
             "failed_rejected": sum(r["f1"] < .8 and r["score"] < cutoff for r in chosen),
             "accepted_on_original_failures": sum(r["base_f1"] < .8 and r["score"] >= cutoff for r in chosen),
+            "invalid_images": sum(row["nonfinite_pixels"] > 0 for row in chosen),
             "pooled_f1": pooled(chosen)["f1"],
         })
     write_csv(output / "frames.csv", records)

@@ -84,3 +84,5 @@ Original starter code and documentation: [MIT](LICENSE). ParticleLocSeg and the 
 See the [Sm-BFO occupancy review and external results](docs/confidence-v4-smbfo.md) and the [earlier cross-material confidence audit](docs/confidence-v3.md).
 
 The [weak-column recovery audit](docs/confidence-v5-rescue.md) covers the six rejected Sm-BFO crops and the frozen FEI Titan comparison.
+
+The [spatial confidence audit](docs/confidence-v6-spacing.md) covers the three missed FEI Titan cases and the fixed threshold on new Sm-BFO acquisitions.

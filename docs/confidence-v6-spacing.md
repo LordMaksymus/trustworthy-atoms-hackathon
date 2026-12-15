@@ -29,3 +29,21 @@ The reference is the same across these views and has zero columns with a neighbo
 ## Scope of the extension
 
 The initial held-out panel contained 48 crops, with six base-detector failures. Weak-column recovery corrected all six, leaving no selected-detector failures for testing the spatial veto in this panel. Its results are retained. The next panel keeps the frozen V6 policy and adds two previously unscored acquisitions, Sm_0_2 and Sm_7_3. It tests a prescribed 6×6 interior grid on each to sample more of the labeled acquisition, including areas nearer its edges. The extension records its field hashes and grid separately from the scoring policy. The cutoff and thresholds are identical across both panels.
+
+```sh
+PYTHONPATH=src python -m atoms_challenge.smbfo_rescue --source smbfo-v6-extension \
+  --policy results/confidence-v6-spacing.json --source-dir data/raw/smbfo-v6-extension \
+  --out outputs/confidence-v6-extension
+```
+
+The initial panel's pooled F1 rose from 0.9241 under the base detector to 0.9621 under V5/V6. Both V5 and V6 accepted 47 successful crops and sent one successful crop to review. That crop was flagged by the existing rescue spacing check.
+
+## Results on all fresh acquisitions
+
+| Panel | Crops | Successful / failed | V6 accepted successful / failed | V6 sent to review successful / failed |
+| --- | ---: | ---: | ---: | ---: |
+| Initial three fields | 48 | 48 / 0 | 47 / 0 | 1 / 0 |
+| Two additional fields | 72 | 68 / 4 | 68 / 2 | 0 / 2 |
+| Total | 120 | 116 / 4 | 115 / 2 | 1 / 2 |
+
+V5 and V6 made identical decisions on both fresh panels. One reviewed crop contained 2,453 nonfinite pixels in the original HDF5 signal. The evaluator now records invalid crops and routes them to review without attempting detection. Among the three finite crops where localization failed after the rescue logic, V6 flagged one and accepted two. The two remaining accepted failures (`Sm_7_3-2-2` and `Sm_7_3-5-1`) had F1 of 0.754 and 0.795 and zero close-neighbor detections. They missed 56 and 59 fitted columns, respectively. Their overall occupancy still cleared 0.75. The spacing gate identifies crowding, while spatially plausible but incomplete detections can still pass. The test data came from five fields in one Sm-BFO series, and both residual accepted failures came from one field.

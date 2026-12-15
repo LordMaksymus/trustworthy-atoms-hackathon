@@ -45,3 +45,16 @@ def test_near_neighbors_use_physical_distance_and_flag_both_members():
     points = [[0, 0], [3, 0], [20, 0]]
     np.testing.assert_array_equal(smbfo_rescue.close_neighbors(points, .05, .19), [True, True, False])
     assert smbfo_rescue.close_fraction(points, .1, .19) == 0.
+
+
+def test_nonfinite_input_is_reported_and_abstained(tmp_path):
+    import csv
+
+    image = np.zeros((12, 12))
+    image[2, 1] = np.nan
+    policy = {**POLICY, "maximum_base_close_fraction": .05}
+    smbfo_rescue.run([("damaged", "field", image, [[4, 4]], .02)], policy, tmp_path)
+    with (tmp_path / "frames.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert {row["method"] for row in rows} == {"v4", "v5", "v6"}
+    assert all(int(row["nonfinite_pixels"]) == 1 and float(row["score"]) == 0 for row in rows)
