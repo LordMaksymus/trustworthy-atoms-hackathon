@@ -6,6 +6,10 @@ A public-data challenge for [Microscopy Hackathon 3](https://kaliningroup.github
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/DL4EM/michack3-trustworthy-atoms/blob/main/notebooks/01_getting_started.ipynb) **or [run locally](#run-locally)**
 
+## Team experiment
+
+See the [refinement notebook](notebooks/02_raw_refinement.ipynb) and [audit results](docs/refinement-results.md) for the raw-seeded method and the confidence stress test.
+
 ## The scientific problem
 
 Atomic-resolution scanning transmission electron microscopy (STEM) helps researchers study the arrangement of materials at interfaces, around defects and within nanoparticles. Measuring the positions and spacings of projected atomic columns can reveal changes in lattice structure and, with suitable calibration and analysis, local strain. In this challenge, the objects we locate are **atomic columns in a two-dimensional projection**: a detected peak can represent several atoms along the beam direction.

@@ -8,7 +8,7 @@ import numpy as np
 
 from .baseline import predict
 from .data import read_manifest, read_sample, validate_xy
-from .metrics import localization_metrics, pooled, selective_curve
+from .metrics import localization_metrics, match_coordinates, pooled, selective_curve
 
 
 def write_csv(path, rows):
@@ -44,6 +44,33 @@ def report(rows, out, metadata):
     return summary
 
 
+def compare_columns(raw_xy, gaussian_xy, reference, tolerance):
+    """Compare detections on the same reference columns before and after smoothing."""
+    reference = np.asarray(reference, dtype=float)
+    matched = []
+    for points in (raw_xy, gaussian_xy):
+        points = np.asarray(points, dtype=float)
+        pairs, _ = match_coordinates(points, reference, tolerance)
+        matched.append({ref: points[pred] for pred, ref in pairs})
+    raw, gaussian = matched
+    shared = sorted(raw.keys() & gaussian.keys())
+    raw_errors, gaussian_errors, shifts = [], [], []
+    for ref in shared:
+        raw_errors.append(np.linalg.norm(raw[ref] - reference[ref]))
+        gaussian_errors.append(np.linalg.norm(gaussian[ref] - reference[ref]))
+        shifts.append(np.linalg.norm(gaussian[ref] - raw[ref]))
+    return {
+        "reference_columns": len(reference),
+        "matched_both": len(shared),
+        "matched_raw_only": len(raw.keys() - gaussian.keys()),
+        "matched_gaussian_only": len(gaussian.keys() - raw.keys()),
+        "matched_neither": len(reference) - len(raw.keys() | gaussian.keys()),
+        "raw_shared_mean_error_px": np.mean(raw_errors) if shared else None,
+        "gaussian_shared_mean_error_px": np.mean(gaussian_errors) if shared else None,
+        "shared_mean_shift_px": np.mean(shifts) if shared else None,
+    }
+
+
 def run_baselines(
     dataset,
     out="outputs/baseline",
@@ -56,11 +83,13 @@ def run_baselines(
     rows = read_manifest(dataset, split)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    metrics, predictions, examples = [], [], {}
+    metrics, predictions, examples, paired = [], [], {}, []
     for row in rows:
         image, xy = read_sample(dataset, row)
+        detected = {}
         for method, smoothing in [("raw", 0.0), ("gaussian", sigma)]:
             result = predict(image, smoothing, min_distance, threshold)
+            detected[method] = result["xy"]
             pixel = float(row["pixel_size_nm"]) if row["pixel_size_nm"] else None
             metrics.append(
                 {
@@ -99,6 +128,15 @@ def run_baselines(
             )
             if len(examples) < 2:
                 examples[method] = (image, xy, result)
+        paired.append(
+            {
+                "image_id": row["image_id"],
+                "group_id": row["group_id"],
+                "noise_level": row["noise_level"],
+                "domain": row["domain"],
+                **compare_columns(detected["raw"], detected["gaussian"], xy, tolerance),
+            }
+        )
     metadata = json.loads((Path(dataset) / "metadata.json").read_text())
     summary = report(
         metrics,
@@ -114,6 +152,7 @@ def run_baselines(
         },
     )
     write_csv(out / "predictions.csv", predictions)
+    write_csv(out / "paired_columns.csv", paired)
     plot_results(examples, summary, out / "baseline.png")
     return summary
 

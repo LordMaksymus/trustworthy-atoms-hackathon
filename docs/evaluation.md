@@ -61,3 +61,13 @@ The evaluator writes `summary.json`, `per_image.csv` and `selective.csv`. The ba
 ## Ideas to explore
 
 Replace the heuristic uncertainty estimator, add calibration on development scenes, compare different denoisers, quantify coordinate shifts induced by enhancement, or identify where the synthetic-to-experimental transfer breaks. Explain hallucinated/missing columns and measurement failure, not just image sharpness. Spatial reliability maps are encouraged; the starter supplies coordinate-level confidence and a simple visual overlay rather than a validated pixel-level uncertainty map.
+# Paired column diagnostics
+
+The baseline writes `paired_columns.csv` alongside its standard scores. For
+each image, it matches raw and Gaussian detections independently to the same
+reference using the scoring radius. The four matched-count columns distinguish
+columns found by both methods, only one method, or neither. The shared-column
+errors compare localization on the same subset, and the shared shift measures
+how far the two predictions move relative to one another. Errors and shifts are
+blank when the methods share no matched columns. Read these diagnostics alongside
+the full-coverage scores in `per_image.csv`, which also count false positives.
