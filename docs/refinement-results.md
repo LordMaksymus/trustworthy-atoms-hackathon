@@ -176,3 +176,42 @@ local comparison, all exported arrays and scores matched exactly for 60
 seeded images. On one 768 × 768 noise image with 7,377 peaks, detector time
 fell from 10.56 s to 0.25 s. This measures peak detection alone. Coordinate
 matching still uses a dense assignment matrix for crowded frames.
+
+## Reused fields of view and line-offset correction
+
+```bash
+python -m atoms_challenge.overlap --reference data/prepared/experimental --candidate data/prepared/procedural-transfer --out outputs/overlap-screen.csv
+python -m atoms_challenge.transfer_fixture --seed 2071218 --out data/prepared/procedural-stripe-holdout
+python -m atoms_challenge.stripe_audit --data data/prepared/procedural-stripe-holdout --model results/transfer-quality-model.json --out outputs/stripe-holdout
+python -m atoms_challenge.cli evaluate --data data/prepared/procedural-stripe-holdout --predictions outputs/stripe-holdout/predictions.csv --out outputs/stripe-rescored
+```
+
+The overlap screen compares normalized pixel patterns under translation.
+It flags a smaller crop inside a larger view or a shifted repeat capture
+of the same size, and discounts competing peaks on periodic textures. It
+creates review candidates rather than merging data automatically. Tests
+cover gain, offset, small read noise, translation and periodic ambiguity.
+No candidates were flagged in the 1,200 ParticleLocSeg-to-procedural
+pairs. The search assumes a common pixel scale and orientation, and cannot
+rule out related views with rotations, scale changes, or strong distortion.
+
+At 80% coverage on the previous procedural test, the original detector had
+only 24 successful views. The observed 72 failures among 96 accepted views
+therefore equaled the best possible result for that detector, even with access
+to the labels. Improving the detector was necessary to lower this floor.
+
+The new gate subtracts rapidly varying additive row or column offsets only
+when one direction dominates. Its settings were selected on the previous
+procedural fixture. The frozen model and fixed gate were then checked on
+24 new procedural scenes with five conditions each. Pooled F1 increased
+from **0.5690** to **0.6164**, and mean matched localization error fell from
+**0.4667** to **0.3554 px**. At 80% coverage, accepted failures dropped
+from **74 to 56 of 96**. Both rankings reach the best possible count for
+their respective detections on this fixture. On the ten original
+ParticleLocSeg views the gate never fired and the frozen model's F1 remained
+0.9368. The gate addresses synthetic line offsets. Performance on a
+different instrument remains unverified.
+
+[Detection by condition](../results/stripe-holdout-detection.csv) ·
+[Risk and attainable coverage](../results/stripe-holdout-risk_coverage.csv) ·
+[Overlap screen](../results/overlap-screen.csv)

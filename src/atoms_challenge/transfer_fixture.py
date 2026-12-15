@@ -8,8 +8,8 @@ from scipy.ndimage import gaussian_filter
 from .data import save_dataset
 
 
-def generate(out):
-    rng = np.random.default_rng(81418)
+def generate(out, seed=81418):
+    rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[:96, :96]
     families = ("square", "triangular", "interface")
     levels = ("clean", "shot", "horizontal", "vertical", "defocus")
@@ -47,7 +47,8 @@ def generate(out):
                 clean + rng.normal(0, 0.28, (1, 96)),
                 gaussian_filter(clean, 1.75) + rng.normal(0, 0.05, clean.shape),
             )
-            group = f"transfer-{family}-{scene:02d}"
+            prefix = "transfer" if seed == 81418 else f"transfer-{seed}"
+            group = f"{prefix}-{family}-{scene:02d}"
             for level, image in zip(levels, views):
                 yield {
                     "image_id": f"{group}-{level}",
@@ -56,14 +57,14 @@ def generate(out):
                     "domain": "procedural-transfer",
                     "noise_level": level,
                     "pixel_size_nm": "",
-                    "source": "transfer-fixture-seed-81418",
+                    "source": f"transfer-fixture-seed-{seed}",
                     "image": image,
                     "xy": xy,
                 }
 
     return save_dataset(samples(), out, {
         "dataset": "Procedural transfer scenes",
-        "seed": 81418,
+        "seed": seed,
         "purpose": "Controlled image-space transfer check, not a physical STEM simulation.",
     })
 
@@ -71,5 +72,6 @@ def generate(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--seed", type=int, default=81418)
     args = parser.parse_args()
-    generate(args.out)
+    generate(args.out, args.seed)
