@@ -16,3 +16,18 @@ Place the six archive files specified in the policy in one folder and run with t
 PYTHONPATH=src python -m atoms_challenge.smbfo_occupancy \
   --source-dir data/raw/smbfo-v4 --out outputs/confidence-v4-external
 ```
+
+## Development replay
+
+Sm_7_2 went from 0 to 15 accepted successful crops with its single failure still sent to review. Successful crops had occupancy in the range 0.815–0.959. The failed crop had occupancy 0.474 and missed 88 reference columns. Sm_13_0 went from 6 to 15 accepted successful crops, with its single failure still sent to review. The previous score's feature contributions and the full comparison are recorded in the development CSVs.
+
+## External results at the locked cutoff
+
+| Field | Successful crops / failures | Successful crops accepted, v3 → v4 | Failures accepted, v3 → v4 | Pooled detector F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Sm_7_0 | 0 / 16 | 0 → 0 | 14 → 0 | 0.682 |
+| Sm_10_1 | 16 / 0 | 3 → 15 | 0 → 0 | 0.968 |
+| Sm_20_1 | 12 / 4 | 8 → 7 | 4 → 0 | 0.850 |
+| All | 28 / 20 | 11 → 22 | 18 → 0 | 0.768 |
+
+The fixed rule accepted 79% of successful crops and sent all 20 failures to review. It still sent six good crops to review, mostly in Sm_20_1. Results cover three fresh acquisitions from one experimental series. Sixteen of the 20 failures come from one field. Matching the expected count can still conceal localization errors if missed columns are offset by false detections. Extension to other imaging conditions and specimens requires a separate evaluation.

@@ -81,4 +81,4 @@ The baseline normalizes intensities, optionally applies a Gaussian filter, finds
 
 Original starter code and documentation: [MIT](LICENSE). ParticleLocSeg and the Wei benchmark retain **CC BY 4.0** licenses; cite the datasets and associated papers listed in [data/README.md](data/README.md). Downloaded datasets and generated outputs are excluded from Git.
 
-Latest external confidence audit is documented in [Confidence transfer to experimental STEM](docs/confidence-v3.md).
+See the [Sm-BFO occupancy review and external results](docs/confidence-v4-smbfo.md) and the [earlier cross-material confidence audit](docs/confidence-v3.md).
