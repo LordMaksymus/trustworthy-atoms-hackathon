@@ -15,3 +15,17 @@ PYTHONPATH=src python -m atoms_challenge.smbfo_rescue --source smbfo-v6 \
   --policy results/confidence-v6-spacing.json --source-dir data/raw/smbfo-v6 \
   --out outputs/confidence-v6-unseen
 ```
+
+## Replay of the diagnosed failures
+
+| FEI Titan view | Peaks with close neighbors | Of these, unmatched to reference | F1 | V6 decision |
+| --- | ---: | ---: | ---: | --- |
+| wei-0000 | 75 | 52 | 0.751 | Review |
+| wei-0001 | 122 | 93 | 0.646 | Review |
+| wei-0002 | 290 | 222 | 0.503 | Review |
+
+The reference is the same across these views and has zero columns with a neighbor below 0.19 nm. The increasingly crowded detections were mostly unmatched. Occupancy stayed plausible because false detections offset missing columns. On all 37 FEI Titan replay views, V6 retained all 26 successful results and routed all 11 failures to review. V5 had accepted those 26 successes and three failures. On the 48 previously evaluated Sm-BFO crops, decisions were identical to V5, with 42 successful results accepted and two failures routed to review. These replays were development checks.
+
+## Scope of the extension
+
+The initial held-out panel contained 48 crops, with six base-detector failures. Weak-column recovery corrected all six, leaving no selected-detector failures for testing the spatial veto in this panel. Its results are retained. The next panel keeps the frozen V6 policy and adds two previously unscored acquisitions, Sm_0_2 and Sm_7_3. It tests a prescribed 6×6 interior grid on each to sample more of the labeled acquisition, including areas nearer its edges. The extension records its field hashes and grid separately from the scoring policy. The cutoff and thresholds are identical across both panels.

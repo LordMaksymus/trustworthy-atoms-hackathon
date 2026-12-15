@@ -66,14 +66,14 @@ def mask_centroids(probabilities):
     return np.asarray(points, dtype=float).reshape(-1, 2)
 
 
-def views_bfo(directory, checksums=NEW_BFO):
+def views_bfo(directory, checksums=NEW_BFO, grid=(.18, .39, .61, .82)):
     for field in checksums:
         image, xy, pixel_nm = read_source(directory, field, checksums)
         if reference_alignment(image, xy)[1] < .8:
             raise ValueError(f"Unverified reference alignment for {field}.")
         low, high = xy.min(axis=0), xy.max(axis=0)
-        for i, u in enumerate((.18, .39, .61, .82)):
-            for j, v in enumerate((.18, .39, .61, .82)):
+        for i, u in enumerate(grid):
+            for j, v in enumerate(grid):
                 center = low + np.array([u, v]) * (high - low)
                 x, y = np.clip(np.round(center).astype(int) - CROP_SIZE // 2, 0,
                                np.array(image.shape[::-1]) - CROP_SIZE)

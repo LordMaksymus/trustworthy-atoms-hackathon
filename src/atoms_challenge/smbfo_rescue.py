@@ -123,7 +123,7 @@ def run(views, policy, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", required=True)
-    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "smbfo-v6", "wei"), required=True)
+    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "smbfo-v6", "smbfo-v6-extension", "wei"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--policy", default="results/confidence-v5-rescue.json")
     args = parser.parse_args()
@@ -136,8 +136,13 @@ def main():
         if "external_fields" not in policy:
             parser.error("smbfo-v6 requires the v6 policy with pinned external fields")
         sources[args.source] = policy["external_fields"]
-    views = (wei_views(args.source_dir, policy["external_material"]) if args.source == "wei"
-             else views_bfo(args.source_dir, sources[args.source]))
+    if args.source == "wei":
+        views = wei_views(args.source_dir, policy["external_material"])
+    elif args.source == "smbfo-v6-extension":
+        extension = json.loads(Path("results/confidence-v6-extension-protocol.json").read_text())
+        views = views_bfo(args.source_dir, extension["fields"], extension["grid"])
+    else:
+        views = views_bfo(args.source_dir, sources[args.source])
     run(views, policy, args.out)
 
 
