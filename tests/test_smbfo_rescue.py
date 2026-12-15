@@ -31,3 +31,17 @@ def test_rescue_keeps_occupancy_and_checks_near_duplicate_peaks(monkeypatch, clu
     )
     assert rescued and old == pytest.approx(.5) and ratio == pytest.approx(1)
     assert (new >= POLICY["minimum_occupancy"]) == accepted
+
+
+def test_base_spatial_veto_and_rescue_behavior():
+    policy = {**POLICY, "maximum_base_close_fraction": .05}
+    assert smbfo_rescue.spatial_score(.95, .051, False, policy) == 0
+    assert smbfo_rescue.spatial_score(.95, .05, False, policy) == .95
+    assert smbfo_rescue.spatial_score(0, .03, True, policy) == 0
+    assert smbfo_rescue.spatial_score(.95, .051, False, POLICY) == .95
+
+
+def test_near_neighbors_use_physical_distance_and_flag_both_members():
+    points = [[0, 0], [3, 0], [20, 0]]
+    np.testing.assert_array_equal(smbfo_rescue.close_neighbors(points, .05, .19), [True, True, False])
+    assert smbfo_rescue.close_fraction(points, .1, .19) == 0.

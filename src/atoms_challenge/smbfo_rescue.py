@@ -10,7 +10,7 @@ from scipy.spatial import cKDTree
 from .confidence_blind import NEW_BFO, views_bfo
 from .data import read_manifest, read_sample
 from .failure_audit import CANDIDATES
-from .metrics import localization_metrics, pooled
+from .metrics import localization_metrics, match_coordinates, pooled
 from .run import write_csv
 from .smbfo_occupancy import acceptance_score
 from .smbfo_transfer import BORDER
@@ -24,11 +24,20 @@ def interior(points, shape):
     return points[((points >= BORDER) & (points < np.asarray(shape[::-1]) - BORDER)).all(axis=1)]
 
 
-def close_fraction(points, pixel_nm, distance_nm):
+def close_neighbors(points, pixel_nm, distance_nm):
     if len(points) < 2:
-        return 0.
+        return np.zeros(len(points), dtype=bool)
     distances = cKDTree(points).query(points, k=2)[0][:, 1]
-    return float(np.mean(distances * pixel_nm < distance_nm))
+    return distances * pixel_nm < distance_nm
+
+
+def close_fraction(points, pixel_nm, distance_nm):
+    return float(close_neighbors(points, pixel_nm, distance_nm).sum() / max(len(points), 1))
+
+
+def spatial_score(score, fraction, rescued, policy):
+    limit = policy.get("maximum_base_close_fraction")
+    return 0. if limit is not None and not rescued and fraction > limit else score
 
 
 def evaluate_crop(image, pixel_nm, policy):
@@ -64,7 +73,10 @@ def wei_views(directory, material):
 def run(views, policy, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    records = []
+    records, diagnostics = [], []
+    methods = ["v4", "v5"]
+    if "maximum_base_close_fraction" in policy:
+        methods.append("v6")
     for identity, group, image, truth, pixel_nm in views:
         base, selected, base_score, score, base_occupancy, fraction, clustered, rescued = (
             evaluate_crop(image, pixel_nm, policy)
@@ -72,20 +84,28 @@ def run(views, policy, output):
         reference = interior(truth, image.shape)
         original = localization_metrics(base, reference, pixel_size_nm=pixel_nm)
         revised = localization_metrics(selected, reference, pixel_size_nm=pixel_nm) if rescued else original
-        for method, value, ratio, metrics in (
-            ("v4", base_score, base_occupancy, original),
-            ("v5", score, fraction, revised),
-        ):
+        versions = [("v4", base_score, base_occupancy, original), ("v5", score, fraction, revised)]
+        if "v6" in methods:
+            versions.append(("v6", spatial_score(score, clustered, rescued, policy), fraction, revised))
+            if score >= policy["minimum_occupancy"] and revised["f1"] < .8:
+                close = close_neighbors(selected, pixel_nm, policy["minimum_spacing_nm"])
+                pairs, _ = match_coordinates(selected, reference)
+                diagnostics.append({
+                    "image_id": identity, "group_id": group, "close_predictions": int(close.sum()),
+                    "close_predictions_unmatched": int(close.sum() - close[pairs[:, 0]].sum()),
+                    "reference_close_fraction": close_fraction(reference, pixel_nm, policy["minimum_spacing_nm"]),
+                })
+        for method, value, ratio, metrics in versions:
             records.append({
                 "image_id": identity, "group_id": group, "method": method,
-                "score": value, "rescued": rescued and method == "v5",
+                "score": value, "rescued": rescued and method != "v4",
                 "occupancy": ratio,
-                "close_fraction": clustered if method == "v5" else None,
+                "close_fraction": clustered if method != "v4" else None,
                 **metrics, "base_f1": original["f1"],
             })
     summaries = []
     cutoff = policy["minimum_occupancy"]
-    for name in ("v4", "v5"):
+    for name in methods:
         chosen = [r for r in records if r["method"] == name]
         summaries.append({
             "method": name, **error_at_threshold(chosen, cutoff),
@@ -96,19 +116,26 @@ def run(views, policy, output):
         })
     write_csv(output / "frames.csv", records)
     write_csv(output / "threshold.csv", summaries)
+    if diagnostics:
+        write_csv(output / "spatial-diagnostics.csv", diagnostics)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", required=True)
-    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "wei"), required=True)
+    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "smbfo-v6", "wei"), required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--policy", default="results/confidence-v5-rescue.json")
     args = parser.parse_args()
-    policy = json.loads(Path("results/confidence-v5-rescue.json").read_text())
+    policy = json.loads(Path(args.policy).read_text())
     if list(CANDIDATES["previous"]) != policy["base_detector"]:
         raise ValueError("Frozen base settings differ from the detector configuration.")
     sources = {"smbfo-v3": NEW_BFO,
                "smbfo-v4": json.loads(Path("results/confidence-v4-smbfo.json").read_text())["external_fields"]}
+    if args.source == "smbfo-v6":
+        if "external_fields" not in policy:
+            parser.error("smbfo-v6 requires the v6 policy with pinned external fields")
+        sources[args.source] = policy["external_fields"]
     views = (wei_views(args.source_dir, policy["external_material"]) if args.source == "wei"
              else views_bfo(args.source_dir, sources[args.source]))
     run(views, policy, args.out)
