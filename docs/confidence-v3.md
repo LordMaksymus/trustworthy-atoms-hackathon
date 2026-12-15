@@ -19,3 +19,16 @@ PYTHONPATH=src python -m atoms_challenge.confidence_blind --format graphene \
   --source-dir data/raw/graphene-blind --fetch-graphene \
   --artifact results/confidence-v3.json --out outputs/confidence-v3-graphene
 ```
+
+## Results with the frozen threshold
+
+The score and cutoff of 0.90 were committed before evaluating either external dataset. On Wei development the adapted model accepted 28 of 94 views, with one failure among the accepted views. On the old Sm-BFO fields, holding out each field in turn led to five of eight successful crops accepted. The previous score accepted zero of those eight.
+
+| External source | Crops | Successful / failed | Accepted successful / failed, previous | Accepted successful / failed, adapted | Detector F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| New Sm-BFO acquisitions | 32 | 30 / 2 | 4 / 0 | 6 / 0 | 0.9641 |
+| Graphene/Si movie | 32 | 0 / 32 | 0 / 32 | 0 / 0 | 0.4557 |
+
+F1 in the table pools detections. In Sm-BFO, the gain came entirely from `Sm_13_0`. The adapted score still rejects all 15 good crops from `Sm_7_2`. Both failed Sm-BFO crops fall below the cutoff, but ranking at 50% coverage would accept one of them. Two failures across two acquisitions give little information about the rate of missed failures in future data.
+
+On graphene/Si, false positives dominate the disagreement with the reference maps. The detector yielded 17,119 unmatched predictions and missed 4,387 reference points. The Gaussian comparison reached F1 0.5429. The adapted score abstained on the entire series, so there is no evidence about preserving successful graphene/Si views. These results support review for unfamiliar materials and acquisition conditions. They do not establish a generally deployable confidence threshold.
