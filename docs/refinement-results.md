@@ -516,3 +516,55 @@ python -m atoms_challenge.failure_audit --wei data/prepared/wei-experimental --w
 [Wei rank audit](../results/wei-failure-guarded-ranking.csv) ·
 [External rankings](../results/particlelocseg-wei-rank-transfer.csv) ·
 [External fallback measurements](../results/particlelocseg-wei-fallback-per-image.csv)
+
+### Wei confidence revision and a new experimental Sm-BFO test
+
+The revised score predicts the binary outcome F1 >= 0.8 for the fixed Wei
+detector. Inputs include image and detection statistics and agreement
+across nearby peak settings. Training weights give each repeated
+reference group equal total weight. All scores used for Wei evaluation
+exclude the scored material family and shared reference-coordinate
+groups from fitting. On the same frozen Wei detections, the previous
+ranking retained 5 failures at 50% coverage and 10 near 80%. The revised
+ranking retains 2 and 8, respectively. The empirical threshold grid chose
+**0.75** using a 10% failed-view budget and at least 15 accepted views.
+It accepts 71/94 Wei views with 7 failures in out-of-fold predictions.
+These are within-cohort estimates without an external risk guarantee.
+
+Weights, detector settings and threshold were frozen in commit
+`32cc37c` before scoring the external data. The test uses two newly
+downloaded, checksum-verified experimental HAADF-STEM acquisitions
+`Sm_0_1` and `Sm_20_0` from the published Ghosh et al. dataset.
+The fitted `xy_atms` coordinates were deduplicated by `atmindex`.
+A fixed geometric rule takes four nonoverlapping 256 px crops from each
+acquisition. A four-pixel crop-edge exclusion applies to predictions
+and annotations. Published coordinate alignment was checked against raw
+image peaks without using detector output. All crops have a pixel size
+of 15.625 pm. Fitted coordinates are reference measurements and the
+eight crops represent two source acquisitions. [Zenodo data](https://zenodo.org/records/4555979) ·
+[Acquisition and fitting paper](https://www.nature.com/articles/s41524-021-00613-6)
+
+At the official 2 px tolerance the frozen Wei detector achieved
+**F1 0.9359**, versus **0.8505** for Gaussian smoothing with fixed pixel
+settings on the same crops. It matched 1,277 annotated columns, with
+15 excess detections and 160 missed columns in the scored interiors.
+All eight crops passed F1 0.8, but the frozen 0.75 threshold accepted
+**zero**. Scores were 0.150–0.275. The largest negative contribution
+came from lower agreement with a stricter alternate peak detector
+(the feature was 6.42 Wei standard deviations below the Wei mean).
+Lower detection density also decreased the model score. These are
+model contributions, not evidence that the external detections were
+unreliable. This external sample has no failed views, so it establishes
+over-rejection, without testing failure rejection sensitivity. The
+threshold was not tuned on Sm-BFO.
+
+```bash
+python -m atoms_challenge.wei_confidence --data data/prepared/wei-experimental --out outputs/wei-confidence-v2
+python -m atoms_challenge.smbfo_transfer --source-dir data/raw/smbfo --artifact results/wei-confidence-v2.json --out outputs/smbfo-frozen
+```
+
+[Wei ranking](../results/confidence-v2-wei_rank.csv) ·
+[Wei thresholds](../results/confidence-v2-wei_thresholds.csv) ·
+[Sm-BFO detection](../results/smbfo-frozen-detection.csv) ·
+[Sm-BFO threshold](../results/smbfo-frozen-threshold.csv) ·
+[Score diagnostics](../results/smbfo-frozen-score-diagnostic.csv)

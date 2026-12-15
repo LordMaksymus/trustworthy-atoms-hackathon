@@ -19,6 +19,11 @@ from .wei_grouped import family
 from .wei_transfer import check_wei_metadata
 
 THRESHOLDS = (.5, .6, .7, .75, .8, .85, .9, .95)
+FEATURE_NAMES = (
+    "log_pixel_scale", "gradient_energy", "gradient_directionality",
+    "log_detection_density", "weak_peak_count_ratio", "strong_smoothing_count_ratio",
+    "weak_peak_agreement", "strong_smoothing_agreement", "strict_peak_agreement",
+)
 
 
 def frame_features(image, pixel_nm):
