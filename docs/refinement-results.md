@@ -464,3 +464,55 @@ python -m atoms_challenge.cli evaluate --data data/prepared/wei-experimental --p
 
 [Detector comparison](../results/wei-grouped-comparison.csv) ·
 [Per-view held-out results](../results/wei-grouped-selected.csv)
+
+### Follow-up on the 22 low-F1 Wei views
+
+The per-view audit preserves the 2 px scoring rule and uses a separate 4 px
+diagnostic to distinguish displacement-sized errors from absent peaks.
+The 22 views belong to 10 exact-label groups. Six are low-contrast
+SrTiO3 or WS2 acquisitions (metadata contrast below 0.08). Nine others
+are the progressive SrTiO3 blur series. For the blur series, most missed
+columns still have no prediction within 4 px. Five failing views reach
+F1 0.8 if scored at 4 px, illustrating that threshold sensitivity explains
+only part of the failures. For several other materials with many isolated
+misses, closer spacing and lower thresholds recover some weak peaks.
+Six views could reach 0.8 if a preset were chosen with knowledge of the
+reference. This is an upper bound for the tested choices, without a
+validated rule for making those choices on unlabeled frames.
+
+Exploratory extra smoothing for source-measured contrast at most 0.08
+increased pooled F1 from 0.8836 to **0.8929**, cut false positives from
+6,549 to **5,806**, and reduced failures from 22 to **21**. It improved
+wei-0000 from 0.719 to 0.833 and worsened the severe wei-0128 case from
+0.467 to 0.450. The rule was formulated after inspecting these data, so
+it is reported as a targeted repair experiment and does not replace the
+frozen detector. A learned per-image selector lowered F1 to 0.8692.
+Selecting its switching margin in nested material folds recovered
+0.8836 when rounded, with 22 failures. Its score retained 10 failures at
+about 80% coverage, versus an expected 17.8 under random selection on Wei.
+
+External experimental transfer used the ten real ParticleLocSeg images.
+The new candidates, selector, and score here use no ParticleLocSeg labels
+for fitting or selection. The ParticleLocSeg cohort was used in older
+project experiments, so this is new-model holdout evidence on a previously
+examined experimental cohort. No exact or translation/crop matches were
+flagged across 940 image pairs. Physical scale is absent per image. A fixed
+native-grid implementation of the Wei detector reached F1 0.7695 with six
+failed views, and the Wei-trained variant selector chose the same detector.
+Its top eight retained four failures, versus 4.8 by random selection.
+The established raw-seeded refinement fallback reached F1 0.9436 with no
+views below 0.8. The Wei-fitted predicted F1 for that fallback had
+Spearman correlation **−0.709** with measured F1 on these ten images.
+Since there were no failures for the fallback, this sample cannot measure
+its ability to reject failures. These scores remain research outputs
+without an automatic acceptance threshold.
+
+```bash
+python -m atoms_challenge.failure_audit --wei data/prepared/wei-experimental --wei-source data/raw/wei_atom.h5 --external data/prepared/experimental --out outputs/failure-audit
+```
+
+[All 22 failure diagnoses](../results/wei-failure-diagnostics.csv) ·
+[Low-contrast repair trial](../results/wei-low-contrast-trial.csv) ·
+[Wei rank audit](../results/wei-failure-guarded-ranking.csv) ·
+[External rankings](../results/particlelocseg-wei-rank-transfer.csv) ·
+[External fallback measurements](../results/particlelocseg-wei-fallback-per-image.csv)
