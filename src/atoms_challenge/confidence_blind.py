@@ -66,9 +66,9 @@ def mask_centroids(probabilities):
     return np.asarray(points, dtype=float).reshape(-1, 2)
 
 
-def views_bfo(directory):
-    for field in NEW_BFO:
-        image, xy, pixel_nm = read_source(directory, field, NEW_BFO)
+def views_bfo(directory, checksums=NEW_BFO):
+    for field in checksums:
+        image, xy, pixel_nm = read_source(directory, field, checksums)
         if reference_alignment(image, xy)[1] < .8:
             raise ValueError(f"Unverified reference alignment for {field}.")
         low, high = xy.min(axis=0), xy.max(axis=0)
