@@ -442,3 +442,40 @@ refinement for its experimental reference. Use the Wu example with
 **Judge rating: 83/100.** The small gains against model references do not
 resolve the principal limitations: microscope transfer and exhaustive
 independent expert validation.
+
+## Contrast-threshold diagnostic and weak inner-ring recovery
+
+At the fixed 0.040 nm smoothing width, raising the Nion detector contrast
+threshold from 0.18 through 0.22, 0.26 and 0.30 preserved all 610 coordinates
+of the known series 1 failure. The series 2 projection under review retained
+616, 616, 614 and 610 detections, respectively. Their agreement with its
+original readout fell to 0.995 at 0.30. Stability as the threshold rises
+therefore favors the known failure. The operating point stays unchanged.
+
+The optional `--weak-inner-screen` admits candidates meeting the prior
+shared limits with normalized inner-ring contrast at most 0.35 and a
+nearest anchor at least 0.158 nm away. Core-loss was used to select the
+cutoffs. Low-loss and the previously unscored Wu crop used them unchanged.
+
+| Evaluation | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,434 → 31,437 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,608 → 10,608 | 930 → 930 |
+| Previously unscored Wu crop | 4 → 4 | 1 → 1 |
+
+Nine candidates remain in the audited subgroup. Both archive references
+are model-generated. The Wu crop came from a previously used raw frame and
+was scored against a partial visual transcription made before inference.
+Each mode missed four of those prominent reference centers. No public
+fresh exhaustive expert reference was verified. AtomID-Net's experimental
+reference is based on automated peak finding and Gaussian fitting.
+[Candidate audit](../results/mos2-weak-inner-candidate-audit.csv) ·
+[Wu source](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[AtomID-Net methods](https://doi.org/10.1002/smsc.202300031)
+
+Use the Wu reproduction example with `results/mos2-wu-frame5-weak-visual.json`
+and `weak_inner_screen=True`.
+
+**Judge rating: 83/100.** The small development-set gain leaves the
+main limitations unchanged: confidence transfer and localization against
+full independent expert annotations. The full suite passed 118 tests.

@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False, wide_ring=False, weak_outer=False, tight_neighbor=False, short_ring=False, ring_decay=False, dual_ring=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False, wide_ring=False, weak_outer=False, tight_neighbor=False, short_ring=False, ring_decay=False, dual_ring=False, weak_inner=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -174,6 +174,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    dual_ring |= weak_inner
     ring_decay |= dual_ring
     short_ring |= ring_decay
     tight_neighbor |= short_ring
@@ -258,11 +259,14 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
             inner_mean = (inner_quartile - around.mean(axis=1)) / normalizer + contrast
             outer_mean = outer + outer_spread
             alternate |= (inner_mean >= .525) & (outer_mean <= .45)
+        if weak_inner and pixel_nm <= .023:
+            alternate |= (contrast <= .35) & (distances[:, 0] >= .158)
         accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False, weak_inner_screen=False):
+    dual_ring_screen = dual_ring_screen or weak_inner_screen
     ring_decay_screen = ring_decay_screen or dual_ring_screen
     short_ring_screen = short_ring_screen or ring_decay_screen
     tight_neighbor_screen = tight_neighbor_screen or short_ring_screen
@@ -335,6 +339,7 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 (short_ring_screen, "short_ring_repair", {"short_ring": True}),
                                 (ring_decay_screen, "ring_decay_repair", {"ring_decay": True}),
                                 (dual_ring_screen, "dual_ring_repair", {"dual_ring": True}),
+                                (weak_inner_screen, "weak_inner_repair", {"weak_inner": True}),
                             )
                             for enabled, method, options in variants:
                                 if not enabled:
@@ -380,6 +385,7 @@ def main():
     parser.add_argument("--short-ring-screen", action="store_true")
     parser.add_argument("--ring-decay-screen", action="store_true")
     parser.add_argument("--dual-ring-screen", action="store_true")
+    parser.add_argument("--weak-inner-screen", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -396,7 +402,7 @@ def main():
         uniform_ring_screen=args.uniform_ring_screen, inner_ring_screen=args.inner_ring_screen,
         outer_ring_screen=args.outer_ring_screen,
         wide_ring_screen=args.wide_ring_screen, weak_outer_screen=args.weak_outer_screen,
-        tight_neighbor_screen=args.tight_neighbor_screen, short_ring_screen=args.short_ring_screen, ring_decay_screen=args.ring_decay_screen, dual_ring_screen=args.dual_ring_screen)
+        tight_neighbor_screen=args.tight_neighbor_screen, short_ring_screen=args.short_ring_screen, ring_decay_screen=args.ring_decay_screen, dual_ring_screen=args.dual_ring_screen, weak_inner_screen=args.weak_inner_screen)
 
 
 
