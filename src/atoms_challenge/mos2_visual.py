@@ -1,7 +1,7 @@
 """Evaluate frozen readouts against a separately transcribed visual reference."""
 
 import argparse
-from hashlib import md5
+from hashlib import md5, sha256
 import io
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import affine_transform, gaussian_filter
 
 from .mos2_recall import run
 from .smbfo_rescue import interior
@@ -31,9 +32,31 @@ def visual_views(archive_path, annotations):
         yield f"{x}-{y}", image[roi], interior(crop["xy"], (size, size)), annotations["pixel_nm"]
 
 
+def figure_views(path, annotations):
+    if sha256(Path(path).read_bytes()).hexdigest() != annotations["figure_sha256"]:
+        raise ValueError("Unexpected STEM image checksum.")
+    with Image.open(path) as figure:
+        image = np.asarray(figure.convert("RGB"), dtype=float)
+    scale = annotations["scoring_pixel_nm"]
+    ratio = scale / annotations["source_pixel_nm"]
+    for crop in annotations["crops"]:
+        x, y = crop["origin_xy"]
+        height, width = crop["shape"]
+        pixels = image[y:y + height, x:x + width]
+        if pixels.shape[:2] != (height, width) or np.any(np.ptp(pixels, axis=2) > 30):
+            raise ValueError("Invalid crop or colored markup in the scoring region.")
+        smoothed = gaussian_filter(pixels.mean(axis=2), ratio / 2)
+        shape = tuple((np.asarray((height, width)) / ratio).astype(int))
+        view = affine_transform(smoothed, np.eye(2) * ratio, output_shape=shape)
+        reference = interior(np.asarray(crop["xy"]) / ratio, shape)
+        yield f"{x}-{y}", view, reference, scale
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive", type=Path)
+    source.add_argument("--figure", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--annotations", type=Path, default=Path("results/mos2-visual-crops.json"))
     parser.add_argument("--weak-repair", action="store_true")
@@ -43,7 +66,8 @@ def main():
     args = parser.parse_args()
     annotations = json.loads(args.annotations.read_text())
     repair = args.interior_repair or args.screen_interior or args.strict_screen
-    run(visual_views(args.archive, annotations), args.out, anchor=True,
+    views = visual_views(args.archive, annotations) if args.archive else figure_views(args.figure, annotations)
+    run(views, args.out, anchor=True,
         weak_repair=args.weak_repair or repair, interior_repair=repair,
         screen_interior=args.screen_interior or args.strict_screen,
         strict_screen=args.strict_screen)
