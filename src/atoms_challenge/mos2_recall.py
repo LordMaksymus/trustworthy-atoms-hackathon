@@ -9,8 +9,10 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
+from .baseline import predict
 from .metrics import localization_metrics, match_coordinates, pooled
 from .run import write_csv
 from .saet_transfer import PIXEL_NM, project_views
@@ -107,7 +109,44 @@ def weak_peak_repair(anchors, candidates, corroborated, shape, pixel_nm):
     return interior(np.asarray(additions).reshape(-1, 2), shape)
 
 
-def run(views, output, *, anchor=False, weak_repair=False):
+def quadratic_peak(image, point):
+    """Refine a peak only when the local fit has a nearby interior maximum."""
+    x, y = np.rint(point).astype(int)
+    patch = image[y - 1:y + 2, x - 1:x + 2]
+    gx = (patch[1, 2] - patch[1, 0]) / 2
+    gy = (patch[2, 1] - patch[0, 1]) / 2
+    cross = (patch[2, 2] - patch[0, 2] - patch[2, 0] + patch[0, 0]) / 4
+    hessian = np.array([
+        [patch[1, 0] + patch[1, 2] - 2 * patch[1, 1], cross],
+        [cross, patch[0, 1] + patch[2, 1] - 2 * patch[1, 1]],
+    ])
+    if np.max(np.linalg.eigvalsh(hessian)) >= 0:
+        return point
+    offset = np.linalg.solve(hessian, [-gx, -gy])
+    return np.array([x, y]) + offset if np.max(np.abs(offset)) <= 1 else point
+
+
+def interior_weak_peaks(image, anchors, pixel_nm):
+    """Search inside the exclusion footprint, then require local lattice support."""
+    data = np.asarray(image, dtype=float)
+    residual = data - gaussian_filter(data, .208 / pixel_nm)
+    readouts = [
+        predict(residual, sigma / pixel_nm, min_distance=2, threshold=.28, candidate_radius=1)
+        for sigma in (.016, .023)
+    ]
+    first, second = [interior(readout["xy"], image.shape) for readout in readouts]
+    pairs, _ = match_coordinates(first, second, tolerance=1.)
+    provisional = supported_additions(anchors, second[pairs[:, 1]], pixel_nm)
+    located = [quadratic_peak(readouts[1]["processed"], point) for point in provisional]
+    # Matching two weak readouts can still yield nearby duplicate proposals.
+    kept = []
+    for point in located:
+        if np.all(np.linalg.norm(np.vstack((anchors, np.asarray(kept).reshape(-1, 2))) - point, axis=1) * pixel_nm >= .145):
+            kept.append(point)
+    return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
+
+
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -136,7 +175,11 @@ def run(views, output, *, anchor=False, weak_repair=False):
                 fine_candidates = interior(detector(image, pixel_nm, (.012, .16, .18, True),
                                                     euclidean_candidates=True), image.shape)
                 extra = weak_peak_repair(repaired, fine_candidates, weak[0], image.shape, pixel_nm)
-                methods.append(("weak_repair", np.vstack((repaired, extra))))
+                edge_points = np.vstack((repaired, extra))
+                methods.append(("weak_repair", edge_points))
+                if interior_repair:
+                    recovered = interior_weak_peaks(image, edge_points, pixel_nm)
+                    methods.append(("interior_repair", np.vstack((edge_points, recovered))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -157,6 +200,7 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--anchor", action="store_true")
     parser.add_argument("--weak-repair", action="store_true")
+    parser.add_argument("--interior-repair", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -165,7 +209,9 @@ def main():
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
                  for frame, image, truth in project_views(args.saet_dir, 2, checksums))
-    run(views, args.out, anchor=args.anchor or args.weak_repair, weak_repair=args.weak_repair)
+    repair = args.weak_repair or args.interior_repair
+    run(views, args.out, anchor=args.anchor or repair, weak_repair=repair,
+        interior_repair=args.interior_repair)
 
 
 if __name__ == "__main__":

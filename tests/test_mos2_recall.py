@@ -47,3 +47,13 @@ def test_edge_repair_uses_scales_and_obtuse_neighbors():
         weak_peak_repair(anchors, candidates, candidates[:1], (96, 96), .01187), [[90, 62]]
     )
     assert not len(weak_peak_repair(anchors, candidates, np.empty((0, 2)), (96, 96), .01187))
+
+
+def test_quadratic_peak_recovers_off_pixel_maximum_and_keeps_flat_candidate():
+    from atoms_challenge.mos2_recall import quadratic_peak
+
+    y, x = np.indices((9, 9))
+    surface = -2 * (x - 4.3)**2 - (y - 3.8)**2
+    point = np.array([4., 4.])
+    np.testing.assert_allclose(quadratic_peak(surface, point), [4.3, 3.8])
+    np.testing.assert_array_equal(quadratic_peak(np.zeros((9, 9)), point), point)
