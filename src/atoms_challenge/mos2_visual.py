@@ -35,9 +35,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--annotations", type=Path, default=Path("results/mos2-visual-crops.json"))
+    parser.add_argument("--weak-repair", action="store_true")
     args = parser.parse_args()
-    annotations = json.loads(Path("results/mos2-visual-crops.json").read_text())
-    run(visual_views(args.archive, annotations), args.out, anchor=True)
+    annotations = json.loads(args.annotations.read_text())
+    run(visual_views(args.archive, annotations), args.out, anchor=True, weak_repair=args.weak_repair)
 
 
 if __name__ == "__main__":

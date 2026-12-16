@@ -36,3 +36,14 @@ def test_local_repair_needs_neighbors_on_multiple_sides():
     anchors = np.column_stack((np.cos(angles), np.sin(angles))) * 18
     candidates = np.array([[0, 0], [30, 0], [17, 0]])
     np.testing.assert_array_equal(supported_additions(anchors, candidates, .01), [[0, 0]])
+
+
+def test_edge_repair_uses_scales_and_obtuse_neighbors():
+    from atoms_challenge.mos2_recall import weak_peak_repair
+
+    anchors = np.array([[75, 54], [90, 81], [50, 23], [64, 46]])
+    candidates = np.array([[90, 62], [65, 36]])
+    np.testing.assert_array_equal(
+        weak_peak_repair(anchors, candidates, candidates[:1], (96, 96), .01187), [[90, 62]]
+    )
+    assert not len(weak_peak_repair(anchors, candidates, np.empty((0, 2)), (96, 96), .01187))

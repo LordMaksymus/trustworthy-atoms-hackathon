@@ -88,7 +88,26 @@ def supported_additions(anchors, candidates, pixel_nm):
     return np.asarray(added, dtype=float).reshape(-1, 2)
 
 
-def run(views, output, *, anchor=False):
+def weak_peak_repair(anchors, candidates, corroborated, shape, pixel_nm):
+    """Keep finer peaks near the border after independent scale corroboration."""
+    if len(anchors) < 2 or not len(candidates):
+        return np.empty((0, 2))
+    nearby = cKDTree(anchors)
+    pairs, _ = match_coordinates(candidates, corroborated, tolerance=1.5)
+    candidates = candidates[pairs[:, 0]]
+    distances = nearby.query(candidates)[0] * pixel_nm
+    additions = []
+    for point, distance in zip(candidates, distances, strict=True):
+        edge = np.min(np.r_[point - 4, np.asarray(shape[::-1]) - 4 - point])
+        if distance < .145 or edge * pixel_nm >= .10:
+            continue
+        arms = anchors[nearby.query_ball_point(point, .21 / pixel_nm)] - point
+        if len(arms) == 2 and np.dot(*arms) < 0:
+            additions.append(point)
+    return interior(np.asarray(additions).reshape(-1, 2), shape)
+
+
+def run(views, output, *, anchor=False, weak_repair=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -111,7 +130,13 @@ def run(views, output, *, anchor=False):
             pairs, _ = match_coordinates(*weak, tolerance=.75)
             candidates = weak[1][pairs[:, 1]]
             added = supported_additions(retained, candidates, pixel_nm)
-            methods.append(("local_repair", np.vstack((retained, added))))
+            repaired = np.vstack((retained, added))
+            methods.append(("local_repair", repaired))
+            if weak_repair:
+                fine_candidates = interior(detector(image, pixel_nm, (.012, .16, .18, True),
+                                                    euclidean_candidates=True), image.shape)
+                extra = weak_peak_repair(repaired, fine_candidates, weak[0], image.shape, pixel_nm)
+                methods.append(("weak_repair", np.vstack((repaired, extra))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -131,6 +156,7 @@ def main():
     source.add_argument("--saet-dir")
     parser.add_argument("--out", required=True)
     parser.add_argument("--anchor", action="store_true")
+    parser.add_argument("--weak-repair", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -139,7 +165,7 @@ def main():
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
                  for frame, image, truth in project_views(args.saet_dir, 2, checksums))
-    run(views, args.out, anchor=args.anchor)
+    run(views, args.out, anchor=args.anchor or args.weak_repair, weak_repair=args.weak_repair)
 
 
 if __name__ == "__main__":
