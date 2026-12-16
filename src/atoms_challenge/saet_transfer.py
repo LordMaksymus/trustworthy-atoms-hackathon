@@ -61,6 +61,17 @@ def agreement_fraction(primary, comparison, pixel_nm):
     return 2 * len(pairs) / (len(primary) + len(comparison))
 
 
+def row_offset_fraction(image):
+    """Measure common-mode row jumps relative to all vertical differences."""
+    jumps = np.diff(np.asarray(image, dtype=float), axis=0)
+    if not jumps.size:
+        return 0.0
+    energy = np.mean(jumps**2)
+    if energy == 0:
+        return 0.0
+    return float(np.mean(np.median(jumps, axis=1)**2) / energy)
+
+
 def audit_views(views, stress):
     for frame, image, reference in views:
         variants = stress_views(image, seed=118 + frame) if stress else [("original", image)]
@@ -73,6 +84,7 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
     output.mkdir(parents=True, exist_ok=True)
     records = []
     for frame, condition, image, reference in audit_views(views, stress):
+        row_offset = row_offset_fraction(image) if agreement_gate else None
         _, points, _, score, _, occupancy, crowding, rescued = evaluate_crop(image, PIXEL_NM, previous)
         score = spatial_score(score, crowding, rescued, previous)
         options = [("v6", points, score, occupancy, crowding, None)]
@@ -97,7 +109,11 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                             and crowding <= previous["maximum_base_close_fraction"])
                 options.append(("geometry_occupancy", coarse, occupancy if accepted else 0.,
                                 occupancy, crowding, agreement))
-                options.append(("geometry_agreement", coarse, occupancy if accepted and agreement >= .80 else 0.,
+                agreement_ok = accepted and agreement >= .80
+                options.append(("geometry_agreement", coarse, occupancy if agreement_ok else 0.,
+                                occupancy, crowding, agreement))
+                options.append(("geometry_row_guard", coarse,
+                                occupancy if agreement_ok and row_offset <= .50 else 0.,
                                 occupancy, crowding, agreement))
         for method, points, score, occupancy, crowding, agreement in options:
             records.append({
@@ -105,7 +121,7 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                 **({"condition": condition} if stress else {}), "score": score,
                 "accepted": score >= previous["minimum_occupancy"],
                 "occupancy": occupancy, "close_fraction": crowding,
-                **({"scale_agreement": agreement} if agreement_gate else {}),
+                **({"scale_agreement": agreement, "row_offset_fraction": row_offset} if agreement_gate else {}),
                 **localization_metrics(points, reference, pixel_size_nm=PIXEL_NM),
             })
     summary = []

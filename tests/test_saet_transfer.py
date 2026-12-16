@@ -19,3 +19,17 @@ def test_scale_agreement_uses_physical_radius_and_one_to_one_matches():
     assert agreement_fraction(primary, comparison, .02) == 2 / 3
     assert agreement_fraction(primary, comparison, .10) == 0
     assert agreement_fraction([], [], .02) == 0
+
+
+def test_row_offset_fraction_distinguishes_stripes_from_cross_row_texture():
+    import numpy as np
+
+    from atoms_challenge.saet_transfer import row_offset_fraction
+
+    rows, columns = np.indices((32, 32))
+    texture = (-1.) ** (rows + columns)
+    striped = texture + 3 * (-1.) ** rows
+    assert row_offset_fraction(texture) == 0
+    assert row_offset_fraction(striped) > .5
+    assert row_offset_fraction(2 * striped + 100) == row_offset_fraction(striped)
+    assert row_offset_fraction(np.ones((8, 8))) == 0

@@ -80,3 +80,58 @@ of 20 for the scoped Nion comparison and the explicit same-detector threshold
 control. The three other categories remain at 23/25, 13/20 and 13/15.
 The current evidence does not establish either a broadly transferable
 threshold or a MoS₂ recall gain on fresh expert-labeled images.
+
+## Row stripes on Nion and an outer-ring MoS₂ check
+
+The previously accepted failure was series 2, zero-based projection 1,
+with injected row offsets at amplitude 0.25. It had 621 matches, 67 unmatched
+predictions, 258 missed references, and F1 0.7926. It passed the original
+checks with occupancy 0.9374, close-pair fraction 0.0436 and cross-scale
+agreement 0.9247. Both smoothing branches reacted to the same corruption.
+Misses were distributed across the image. From top to bottom, five
+48-row bands had 31, 59, 74, 56 and 38 missed references, respectively.
+
+The new experimental guard divides the mean squared row-median vertical
+jump by the mean squared individual vertical differences. It sends a
+frame to review above 0.50. Series 1 development data separated the 0.1
+stripe condition (0.272–0.373) from the 0.25 condition (0.697–0.786).
+The series 2 target failure scored 0.7584 versus 0.0067 on its original
+projection. The cutoff was fixed for the series 2 replay. Both series
+were already known to the project, including the reported failure.
+
+| Panel | Accepted successes, before → after | Accepted failures, before → after |
+| --- | ---: | ---: |
+| Series 1, all 117 views | 75 → 67 | 3 → 1 |
+| Series 2, all 117 views | 69 → 64 | 1 → 0 |
+| Series 2, 13 originals | 11 → 11 | 0 → 0 |
+
+The guard abstains on strong row offsets; it does not change coordinates.
+The remaining series 1 failure is a blur perturbation. The result is a
+stress replay on two previously used fields, with dependent variants.
+Use the command above with `--agreement-gate --stress`; the
+`geometry_row_guard` rows contain the guarded results.
+
+The optional `--outer-ring-screen` adds a 0.09 nm ring branch. It requires
+outer contrast at least 0.15, outer ring spread at most 0.08, nonnegative
+0.115 nm ring contrast, and nearest and farthest anchors within the
+respective limits of at least 0.145 nm and at most 0.186 nm. It inherits
+the shared geometry and sampling constraints. The audited candidate-level
+results include the 88 remaining model matches and 17 unmatched controls.
+[Candidate audit](../results/mos2-outer-ring-candidate-audit.csv)
+
+On core-loss the branch recovered 13 matches across 11 frames. The 1,477
+unmatched predictions were unchanged on every frame, leaving 75 candidates
+in the audited subgroup. Low-loss returned 10,597 matches and 930 unmatched
+predictions with either rule. These thresholds were chosen on core-loss
+and frozen for low-loss and the fresh image check. Two previously unscored
+crops from Wu frame 2 gave seven matches, seven misses and zero unmatched
+predictions with either rule. Coordinates were visually transcribed before
+inference and cover prominent peaks only. The fresh frame shares its
+acquisition with earlier Wu checks. No independent exhaustive expert
+reference was verified. The open ion-irradiation archive contains raw ADF
+images and pore measurements rather than exhaustive column coordinates.
+[Wu data](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[Irradiation archive](https://doi.org/10.5281/zenodo.19482837)
+
+Use the Wu example in [the MoS₂ report](mos2-recall.md) with
+`results/mos2-wu-frame2-visual.json` and `outer_ring_screen=True`.
