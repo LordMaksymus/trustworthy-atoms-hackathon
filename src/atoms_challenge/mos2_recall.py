@@ -39,12 +39,13 @@ def external_views(path):
     with ZipFile(path) as archive:
         groups = ARCHIVE_GROUPS[digest]
         if groups is None:
-            groups = sorted(match[1] for name in archive.namelist()
-                            if (match := re.fullmatch(r"exports/Exp-(\d+)-ADF-stack.ndata1", name)))
-            if not groups or set(groups) & set(EXPERIMENTS):
+            prefix_by_group = {match[2]: match[1] for name in archive.namelist()
+                               if (match := re.fullmatch(r"(Exports AE EELS/Exp-(\d+))-ADF-stack.ndata1", name))}
+            if not prefix_by_group or set(prefix_by_group) & set(EXPERIMENTS):
                 raise ValueError("Held-out archive has no groups or overlaps the development group IDs.")
-        for group in groups:
-            prefix = f"exports/Exp-{group}"
+        else:
+            prefix_by_group = {group: f"exports/Exp-{group}" for group in groups}
+        for group, prefix in sorted(prefix_by_group.items()):
             with ZipFile(io.BytesIO(archive.read(f"{prefix}-ADF-stack.ndata1"))) as adf:
                 images = np.load(io.BytesIO(adf.read("data.npy")), allow_pickle=False)
                 image_meta = json.loads(adf.read("metadata.json"))
@@ -56,11 +57,16 @@ def external_views(path):
                     raise ValueError("Unexpected spatial calibration.")
             if image_scale[0]["offset"] != source_scale[0]["offset"]:
                 raise ValueError("Image and label origins differ.")
-            for frame, image in enumerate(images):
-                classes = label_meta["metadata"][str(frame)]["All coordinates"]
+            labelled = label_meta["metadata"]
+            if set(labelled) != set(image_meta["metadata"]) or any(int(i) >= len(images) for i in labelled):
+                raise ValueError("Image and label frame indices differ.")
+            for key in sorted(labelled, key=int):
+                frame = int(key)
+                image = images[frame]
+                classes = labelled[key]["All coordinates"]
                 points = convert_coordinates([point for coordinates in classes.values() for point in coordinates],
                                              source_scale[0]["scale"], image_scale[0]["scale"])
-                yield f"{prefix}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
+                yield f"Exp-{group}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
 
 
 def run(views, output):
