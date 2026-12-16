@@ -221,3 +221,70 @@ for localization and failure analysis, 15/20 for confidence and transfer,
 The unresolved evidence gap is a fresh, independent expert benchmark
 with exhaustive coordinate annotation. The full automated suite passed
 114 tests.
+
+## Restoring decisions on smooth Nion projections
+
+All eight extra rejections in series 2 were 2 px blur variants. The new
+experimental policy preserves the existing row-offset and agreement checks.
+For images below the 0.25 gradient-energy cutoff, it accepts when occupancy
+is at least 0.90 and two-scale agreement is at least 0.97. These cutoffs
+were chosen from the already studied series 1: the two successful blur
+variants rejected by the blunt gate had occupancy 0.974 and 1.025 and
+agreement 0.987 and 0.985. The missed failure had occupancy 0.831 and
+agreement 0.955. Series 2 was replayed at these fixed cutoffs. Both series
+were used in earlier experiments.
+
+| Panel | Accepted successes, before → after | Accepted failures, before → after |
+| --- | ---: | ---: |
+| Series 1, 117 originals and stress variants | 65 → 67 | 0 → 0 |
+| Series 2, 117 originals and stress variants | 56 → 62 | 0 → 0 |
+
+Six of the eight successful variants in series 2 returned to acceptance.
+Zero-based projection 1 remained under both support floors and projection 4
+remained below the agreement floor. Their scores against approximate references
+were F1 0.816 and 0.813. Accepting these would require more evidence than
+this stress replay provides. Original-frame decisions were unchanged.
+Use the same sAET command with `--agreement-gate --stress`; see
+`geometry_supported_blur` for the new decisions.
+
+## Weak outer-ring candidates
+
+The optional `--weak-outer-screen` admits a separate group of weak peaks
+that pass the original geometry, inner contrast, and sampling checks.
+Its normalized 0.09 nm contrast must be at most 0.175 and its normalized
+quartile-minus-mean 0.065 nm ring spread must be at least 0.025. The rule
+was selected on the development core-loss panel, with full one-to-one
+matching used to check the number of unmatched predictions per frame.
+
+| Panel | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,374 → 31,405 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,599 → 10,599 | 930 → 930 |
+| Wu frame 4, two new crops | 10 → 10 | 0 → 0 |
+
+The 31 recovered candidates span 22 core-loss frames. No frame accumulated
+unmatched predictions. Of the 72 candidates, 41 remain excluded. Both
+archives have model-generated labels and the low-loss panel was involved
+in earlier work. The separate Wu comparison used frozen thresholds and
+visually transcribed prominent peaks, with two misses under either rule.
+The crops share the Wu acquisition with earlier work. The recent Blob-Net
+study reports experimental MoS₂ images without ground-truth coordinates;
+AtomID-Net used automated peak-based references. No fresh exhaustive
+expert reference was verified. [Candidate audit](../results/mos2-weak-outer-candidate-audit.csv) ·
+[Wu source](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[Blob-Net](https://arxiv.org/abs/2612.17515) ·
+[AtomID-Net](https://doi.org/10.1002/smsc.202300031)
+
+Use the Wu example in [the MoS₂ report](mos2-recall.md) with
+`results/mos2-wu-frame4-visual.json` and `weak_outer_screen=True`.
+
+## Judge reassessment after the coverage adjustment
+
+**83/100**, up from 82. Confidence and transfer rises to 16/20 for
+restoring six correct decisions at the same observed accepted-failure
+count in the Nion series 2 stress replay. The remaining categories
+stay at 23/25 for scientific design, 18/20 for localization and failure
+analysis, 13/20 for reproducibility and software, and 13/15 for
+communication. The core-loss gain is modest relative to all missed
+columns, and the fresh image check gives no independent expert evidence
+of transferred recall. The full automated suite passed 116 tests.

@@ -82,6 +82,11 @@ def gradient_energy_fraction(image):
                      if image.shape[axis] > 1) / variance)
 
 
+def supported_blur_readout(gradient_energy, occupancy, agreement):
+    """Allow smooth images when the two readouts support a near-full lattice."""
+    return gradient_energy >= .25 or (occupancy >= .90 and agreement >= .97)
+
+
 def audit_views(views, stress):
     for frame, image, reference in views:
         variants = stress_views(image, seed=118 + frame) if stress else [("original", image)]
@@ -128,6 +133,10 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                                 occupancy, crowding, agreement))
                 options.append(("geometry_blur_guard", coarse,
                                 occupancy if row_ok and gradient_energy >= .25 else 0.,
+                                occupancy, crowding, agreement))
+                supported = supported_blur_readout(gradient_energy, occupancy, agreement)
+                options.append(("geometry_supported_blur", coarse,
+                                occupancy if row_ok and supported else 0.,
                                 occupancy, crowding, agreement))
         for method, points, score, occupancy, crowding, agreement in options:
             records.append({

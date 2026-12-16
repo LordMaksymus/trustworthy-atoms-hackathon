@@ -49,3 +49,12 @@ def test_gradient_energy_drops_under_blur_and_is_intensity_invariant():
     np.testing.assert_allclose(gradient_energy_fraction(3 * blurred + 7),
                                gradient_energy_fraction(blurred))
     assert gradient_energy_fraction(np.ones((8, 8))) == 0
+
+
+def test_smooth_readout_requires_both_lattice_support_checks():
+    from atoms_challenge.saet_transfer import supported_blur_readout
+
+    assert supported_blur_readout(.15, .95, .98)
+    assert not supported_blur_readout(.15, .89, .98)
+    assert not supported_blur_readout(.15, .95, .96)
+    assert supported_blur_readout(.25, .89, .96)
