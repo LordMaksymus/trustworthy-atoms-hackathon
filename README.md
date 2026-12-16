@@ -1,14 +1,25 @@
 # Can we trust the atoms?
 
-**When an image gets cleaner, do its atomic measurements get better?** Build a system that locates atomic columns, detects changes in measured positions or column detections after enhancement, and identifies unreliable measurements.
+**Can Gaussian enhancement improve the measured positions of atomic columns without losing detections?** Our CPU workflow compares raw images, Gaussian smoothing, and a raw-seeded refinement that updates positions with agreement between the two readouts.
 
-A public-data challenge for [Microscopy Hackathon 3](https://kaliningroup.github.io/mic_hackathon_3/), open to every site. Run the starter on a laptop or in Google Colab; no GPU is needed.
+On ten real ParticleLocSeg STEM images, raw-seeded refinement reduced mean localization error on the same 677 matched columns from **0.410 to 0.281 px**. Pooled F1 stayed at **0.944**. The cohort had no refined-image failures at F1 < 0.8. Separate experimental audits measure how review scores behave when failures occur. [Scientific results and limitations](docs/refinement-results.md)
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/DL4EM/michack3-trustworthy-atoms/blob/main/notebooks/01_getting_started.ipynb) **or [run locally](#run-locally)**
+## Reproduce the submission
 
-## Team experiment
+From a checkout of this repository, using Python 3.10+ and a CPU:
 
-See the [refinement notebook](notebooks/02_raw_refinement.ipynb) and [audit results](docs/refinement-results.md) for the raw-seeded method and the confidence stress test.
+```bash
+python -m pip install -e .
+atoms-challenge download
+atoms-challenge prepare --source data/raw/experimental_test_set.pkl --out data/prepared/experimental
+atoms-challenge submission --data data/prepared/experimental --out outputs/submission
+```
+
+Open `outputs/submission/index.html` for the method comparison, reference overlay, missed and extra detections, and links to predictions and risk–coverage tables for original images and controlled stress. The public dataset is 1.33 MB. On subsequent runs, reuse the prepared directory and rerun the last command.
+
+For an offline installation check, run `atoms-challenge demo`, then `atoms-challenge submission --data data/prepared/demo`. The built-in fixture exercises the workflow. The headline results come from the experimental dataset above.
+
+[Representative experimental overlay](docs/submission-overlay.png) · [Evaluation contract](docs/evaluation.md) · [Review policy and evidence map](docs/submission-review.md)
 
 ## The scientific problem
 
@@ -22,11 +33,11 @@ The public datasets let you approach this question from two directions. Procedur
 
 Teams can investigate which coordinates remain stable after enhancement, where columns are gained or lost in the detection results, and whether confidence learned on synthetic data predicts failures on real images. You might improve a detector, compare denoisers, calibrate a reliability estimate or flag regions for review. A strong method that works directly on raw images is equally useful. The aim is to understand when an image supports a reliable structural measurement and to make the remaining uncertainty visible.
 
-## Start here
+## Original challenge baseline
 
 ### Google Colab
 
-Click the badge, then choose **Runtime → Run all**. The notebook installs the starter and runs a small CPU example automatically. No local installation is needed. Save a copy in Drive to keep your changes. A separate cell runs the **1.33 MB public experimental dataset** when you enable it.
+[Open the upstream starter in Colab](https://colab.research.google.com/github/DL4EM/michack3-trustworthy-atoms/blob/main/notebooks/01_getting_started.ipynb), then choose **Runtime → Run all**. The notebook installs the starter and runs a small CPU example automatically. No local installation is needed. Save a copy in Drive to keep your changes. A separate cell runs the **1.33 MB public experimental dataset** when you enable it.
 
 For your own GPU model, select **Runtime → Change runtime type → GPU** before running setup. The NumPy/SciPy baseline uses the CPU; GPU availability varies. The notebook includes results export. See the [Colab guide](docs/COLAB.md) for hardware and saving work.
 
@@ -35,8 +46,8 @@ For your own GPU model, select **Runtime → Change runtime type → GPU** befor
 Python 3.10 or newer; no GPU required:
 
 ```bash
-git clone https://github.com/DL4EM/michack3-trustworthy-atoms.git
-cd michack3-trustworthy-atoms
+git clone https://github.com/LordMaksymus/trustworthy-atoms-hackathon.git
+cd trustworthy-atoms-hackathon
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[notebook]'

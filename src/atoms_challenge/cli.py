@@ -10,11 +10,14 @@ from .run import evaluate, run_baselines
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Can we trust the atoms? Challenge starter"
+        description="Can we trust the atoms? Atomic-column localization and review"
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("demo", help="Generate a tiny non-scientific offline fixture")
     p.add_argument("--out", default="data/prepared/demo")
+    p = sub.add_parser("submission", help="Generate the fixed comparison and an offline HTML report")
+    p.add_argument("--data", required=True)
+    p.add_argument("--out", default="outputs/submission")
     p = sub.add_parser("download", help="Fetch a checksum-pinned public source")
     p.add_argument(
         "--kind", choices=["experimental", "ladder", "training"], default="experimental"
@@ -72,6 +75,10 @@ def main(argv=None):
         result = wei(args.source, args.out, args.sha256)
     elif args.command == "demo":
         result = demo(args.out)
+    elif args.command == "submission":
+        from .submission import run
+
+        result = run(args.data, args.out)
     elif args.command == "baseline":
         result = run_baselines(
             args.data,
