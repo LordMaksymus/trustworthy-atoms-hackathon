@@ -18,3 +18,12 @@ def test_annotations_are_scaled_in_xy_order():
     np.testing.assert_array_equal(convert_coordinates([[6, 8, 0]], .01, .02), [[4, 3]])
     with pytest.raises(ValueError, match="Invalid annotation"):
         convert_coordinates([[6, 8, 0]], .01, 0)
+
+
+def test_published_vector_marker_center_uses_panel_transform():
+    from xml.etree.ElementTree import Element
+    from atoms_challenge.mos2_figure import placed_center
+
+    marker = Element("path", {"d": "M 3 2 L 5 2 L 5 4 L 3 4 Z",
+                              "transform": "matrix(2, 0, 0, 3, 10, 20)"})
+    np.testing.assert_array_equal(placed_center(marker), [18, 29])
