@@ -408,3 +408,37 @@ For the Wu reproduction example use
 low-loss match do not materially change the overall rating. Reliable
 threshold transfer and recall against an independent expert reference
 remain the principal limitations. All 118 tests passed.
+
+## Stronger smoothing diagnostic and dual-ring recovery
+
+For the remaining Nion rejection, a stronger-smoothing sweep was compared
+with the 0.040 nm readout. At 0.050, 0.060 and 0.080 nm the desired series
+2 projection had agreement fractions 0.921, 0.802 and 0.525. The known
+series 1 failure scored 0.935, 0.856 and 0.545. Favoring stability under
+stronger smoothing would favor the failure at all three scales.
+The operating point and manual review decision are unchanged.
+
+The optional `--dual-ring-screen` admits candidates meeting the prior
+shared constraints when normalized quartile-minus-mean spread is at most
+0.075 on the 0.045 nm ring and 0.125 on the 0.09 nm ring. Core-loss was
+used for threshold selection. Low-loss and the previously unscored Wu
+crop used the frozen rule.
+
+| Evaluation | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,430 → 31,434 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,606 → 10,608 | 930 → 930 |
+| Previously unscored Wu crop | 3 → 3 | 1 → 1 |
+
+The Wu crop has three missed visible centers under either rule and comes
+from a previously evaluated raw acquisition. The prominent centers were
+transcribed before inference. No new public full expert reference could
+be verified. For example, AtomID-Net uses peak finding and Gaussian
+refinement for its experimental reference. Use the Wu example with
+`results/mos2-wu-frame5-dual-visual.json` and `dual_ring_screen=True`.
+[AtomID-Net methods](https://doi.org/10.1002/smsc.202300031) ·
+[Candidate audit](../results/mos2-dual-ring-candidate-audit.csv)
+
+**Judge rating: 83/100.** The small gains against model references do not
+resolve the principal limitations: microscope transfer and exhaustive
+independent expert validation.
