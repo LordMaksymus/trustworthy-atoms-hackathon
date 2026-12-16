@@ -86,3 +86,5 @@ See the [Sm-BFO occupancy review and external results](docs/confidence-v4-smbfo.
 The [weak-column recovery audit](docs/confidence-v5-rescue.md) covers the six rejected Sm-BFO crops and the frozen FEI Titan comparison.
 
 The [spatial confidence audit](docs/confidence-v6-spacing.md) covers the three missed FEI Titan cases and the fixed threshold on new Sm-BFO acquisitions.
+
+The [local occupancy experiment](docs/confidence-v7-local.md) records the V6 and V7 comparison on two additional Sm-BFO acquisitions.
