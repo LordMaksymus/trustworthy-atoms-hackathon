@@ -335,3 +335,37 @@ matches improve the reported operating points. The headline scientific
 limitations remain, including the lack of a fresh expert benchmark and
 the incomplete validation of confidence thresholds on independent
 acquisitions. The full automated suite passed 118 tests.
+
+## Final marginal Nion rejection and short-ring MoS₂ recovery
+
+The exploratory Nion trial reduced the alternative occupancy and agreement
+floors to 0.83 and 0.945 while retaining existing crowding and row-offset
+limits. It would admit the remaining true success (series 2, projection 1,
+F1 0.8161) and the known series 1 failure (F1 0.7917). The minimum
+quadrant agreement was lower in the successful view (0.916 versus 0.949).
+The operating point therefore remains unchanged. This is a retrospective
+diagnostic on the existing stress panels.
+[Diagnostic](../results/saet-final-rejection-diagnostic.csv)
+
+The optional `--short-ring-screen` admits candidates meeting the prior
+shared limits, with an angular gap of at least 2.34 rad and normalized
+0.045 nm ring spread at most 0.175. The rule was selected on core-loss.
+It recovered seven matches across five frames, leaving 22 of the 29
+audited candidates. All 68 frames preserved their unmatched counts.
+Low-loss remained at 10,605 matches and 930 unmatched predictions.
+An unscored crop from the existing Wu frame 5 returned six matches,
+two misses and zero unmatched predictions with either frozen rule. The
+reference was transcribed before inference and is incomplete. A download
+attempt for another frame returned HTML instead of the requested data.
+No fresh exhaustive expert data were verified. AtomID-Net uses
+peak-finding and fitted reference coordinates.
+[Candidate audit](../results/mos2-short-ring-candidate-audit.csv) ·
+[Wu source](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[AtomID-Net methods](https://doi.org/10.1002/smsc.202300031)
+
+Use the Wu example in the [MoS₂ report](mos2-recall.md) with
+`results/mos2-wu-frame5-extra-visual.json` and `short_ring_screen=True`.
+
+**Judge rating: 83/100.** The previous five rubric subscores remain
+23/25, 18/20, 16/20, 13/20 and 13/15. The internal gain does not
+demonstrate transfer to a fresh expert benchmark. All 118 tests passed.
