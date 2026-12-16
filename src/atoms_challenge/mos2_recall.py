@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -173,6 +173,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    isolated_peak |= narrow_peak
     compact_shell |= isolated_peak
     strong_contrast |= compact_shell
     if strict or balanced or strong_contrast:
@@ -203,11 +204,19 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
                 if isolated_peak and .023 >= pixel_nm:
                     # Additional separation from anchors limits overlap with their peaks.
                     alternate |= even_shell & shell & (distances[:, 0] >= .16) & (wide >= -.05)
+                if narrow_peak and pixel_nm <= .023:
+                    reference, surround = contrasts(anchors, .045)
+                    narrow_scale = np.median(reference - surround.mean(axis=1))
+                    if narrow_scale > 0:
+                        center, surround = contrasts(candidates, .045)
+                        narrow = (center - np.quantile(surround, .75, axis=1)) / narrow_scale
+                        alternate |= ((narrow >= .46) & (wide >= -.05)
+                                      & (distances[:, 0] >= .155) & (distances.std(axis=1) <= .011))
         accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -247,21 +256,19 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                         if strict_screen:
                             strict = screen_interior_peaks(image, edge_points, recovered, pixel_nm, strict=True)
                             methods.append(("strict_repair", np.vstack((edge_points, strict))))
-                            if balanced_screen:
-                                balanced = screen_interior_peaks(image, edge_points, recovered, pixel_nm, balanced=True)
-                                methods.append(("balanced_repair", np.vstack((edge_points, balanced))))
-                                if contrast_screen:
-                                    contrast = screen_interior_peaks(
-                                        image, edge_points, recovered, pixel_nm, strong_contrast=True)
-                                    methods.append(("contrast_repair", np.vstack((edge_points, contrast))))
-                                    if shell_screen:
-                                        shell = screen_interior_peaks(
-                                            image, edge_points, recovered, pixel_nm, compact_shell=True)
-                                        methods.append(("shell_repair", np.vstack((edge_points, shell))))
-                                        if isolated_screen:
-                                            isolated = screen_interior_peaks(
-                                                image, edge_points, recovered, pixel_nm, isolated_peak=True)
-                                            methods.append(("isolated_repair", np.vstack((edge_points, isolated))))
+                            variants = (
+                                (balanced_screen, "balanced_repair", {"balanced": True}),
+                                (contrast_screen, "contrast_repair", {"strong_contrast": True}),
+                                (shell_screen, "shell_repair", {"compact_shell": True}),
+                                (isolated_screen, "isolated_repair", {"isolated_peak": True}),
+                                (narrow_screen, "narrow_repair", {"narrow_peak": True}),
+                            )
+                            for enabled, method, options in variants:
+                                if not enabled:
+                                    break
+                                recovered_peaks = screen_interior_peaks(
+                                    image, edge_points, recovered, pixel_nm, **options)
+                                methods.append((method, np.vstack((edge_points, recovered_peaks))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -290,7 +297,9 @@ def main():
     parser.add_argument("--contrast-screen", action="store_true")
     parser.add_argument("--shell-screen", action="store_true")
     parser.add_argument("--isolated-screen", action="store_true")
+    parser.add_argument("--narrow-screen", action="store_true")
     args = parser.parse_args()
+    args.isolated_screen |= args.narrow_screen
     args.shell_screen |= args.isolated_screen
     args.contrast_screen |= args.shell_screen
     args.balanced_screen |= args.contrast_screen
@@ -307,7 +316,7 @@ def main():
         interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
         strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
         contrast_screen=args.contrast_screen, shell_screen=args.shell_screen,
-        isolated_screen=args.isolated_screen)
+        isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen)
 
 
 if __name__ == "__main__":

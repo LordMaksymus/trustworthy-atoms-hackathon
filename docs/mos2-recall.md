@@ -154,3 +154,48 @@ marks. [AtomID-Net methods](https://onlinelibrary.wiley.com/doi/10.1002/smsc.202
 PYTHONPATH=src python -m atoms_challenge.mos2_recall --isolated-screen \
   --saet-dir /path/to/saet --saet-cohort 1 --out outputs/mos2-isolated-saet1-guarded
 ```
+
+## Audit of the 156 remaining matches
+
+The [candidate audit](../results/mos2-narrow-candidate-audit.csv) lists every
+candidate's frame, position, matched reference position and localization error
+in the unrestricted run, measured geometry and contrast, failed checks for
+both branches, and final disposition. It also includes the 17 unmatched
+controls previously rejected by the isolated screen. Of the 156 matched
+candidates, 133 exceeded 0.009 nm neighbor-distance standard deviation,
+126 were closer than 0.16 nm to their nearest anchor, 22 had wide-ring
+contrast below −0.05, and 13 had 0.09 nm ring contrast below 0.10. These
+counts overlap.
+
+The optional `--narrow-screen` adds a branch for a sharp peak supported at
+short radius. It requires normalized contrast of at least 0.46 at 0.045 nm
+and −0.05 at 0.115 nm, a nearest anchor at least 0.155 nm away, and a radial
+standard deviation of at most 0.011 nm. The original geometric and inner
+contrast screen still applies. The branch inherits the requirement that the
+smoothing sigma span at least one pixel. Its thresholds were selected on the
+core-loss frames. Of the 156 candidates, 25 were recovered and 131 remain
+excluded. All 17 unmatched controls stayed excluded.
+
+| Evaluation | Frames | Matches before → after | Unmatched before → after | Misses after |
+| --- | ---: | ---: | ---: | ---: |
+| Core-loss, used to select thresholds | 68 | 31,290 → 31,315 | 1,477 → 1,477 | 36,379 |
+| Low-loss, frozen thresholds | 18 | 10,583 → 10,588 | 930 → 930 | 11,963 |
+| Previously unscored Hong upper crop, frozen thresholds | 1 | 9 → 9 | 0 → 0 | 3 |
+
+Matched counts rose on 20 core-loss frames and five low-loss frames.
+Unmatched counts were unchanged on every frame. The archives supply
+model-generated labels and the low-loss panel was involved in earlier detector
+development. The upper crop is outside the earlier Hong scoring regions and
+its visible centers were visually transcribed by the assistant before running
+the detector. [Source figure](https://commons.wikimedia.org/wiki/File:MoS2_vacancies.jpg)
+
+No fresh public data with verified full expert annotation were identified. The
+ion-irradiation archive publishes pore measurements with ADF-STEM TIFFs, and
+the phase-evolution study publishes experimental image panels and selected
+intensity profiles. Neither description establishes a complete column coordinate
+reference. [Irradiation archive](https://doi.org/10.5281/zenodo.19482837) ·
+[Phase evolution study](https://doi.org/10.1039/D5RA02532J)
+
+Use the archive and figure commands above with `--narrow-screen`. For the new
+figure crop, use `results/mos2-hong-upper-visual.json` and the Hong vacancies
+figure.

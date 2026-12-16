@@ -67,7 +67,9 @@ def main():
     parser.add_argument("--contrast-screen", action="store_true")
     parser.add_argument("--shell-screen", action="store_true")
     parser.add_argument("--isolated-screen", action="store_true")
+    parser.add_argument("--narrow-screen", action="store_true")
     args = parser.parse_args()
+    args.isolated_screen |= args.narrow_screen
     args.shell_screen |= args.isolated_screen
     args.contrast_screen |= args.shell_screen
     args.balanced_screen |= args.contrast_screen
@@ -79,7 +81,7 @@ def main():
         screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
         strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
         contrast_screen=args.contrast_screen, shell_screen=args.shell_screen,
-        isolated_screen=args.isolated_screen)
+        isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen)
 
 
 if __name__ == "__main__":

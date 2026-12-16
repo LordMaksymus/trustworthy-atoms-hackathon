@@ -144,3 +144,22 @@ def test_isolated_peak_tolerates_weak_wide_contrast_at_fine_sampling():
     np.testing.assert_array_equal(
         screen_interior_peaks(image, anchors, point[None], .01, isolated_peak=True), [point]
     )
+
+
+def test_narrow_contrast_recovers_peak_between_slightly_uneven_neighbors():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 134., 247.])
+    anchors = point + 15.7 * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    background = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in anchors)
+    radius = np.hypot(x - 50, y - 50)
+    surround = .35 * np.exp(-(radius - 11.5)**2 / 2)
+    peak = np.exp(-radius**2 / 8)
+    image = background + surround + .5 * peak
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01, isolated_peak=True))
+    assert not len(screen_interior_peaks(background + surround + .3 * peak, anchors, point[None], .01, narrow_peak=True))
+    np.testing.assert_array_equal(
+        screen_interior_peaks(image, anchors, point[None], .01, narrow_peak=True), [point]
+    )
