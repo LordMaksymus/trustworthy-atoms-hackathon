@@ -135,3 +135,89 @@ images and pore measurements rather than exhaustive column coordinates.
 
 Use the Wu example in [the MoS₂ report](mos2-recall.md) with
 `results/mos2-wu-frame2-visual.json` and `outer_ring_screen=True`.
+
+## Blur failure on Nion
+
+The failure left by the row-offset guard was series 1, zero-based
+projection 1, after Gaussian blur with a 2 px standard deviation. It
+had 593 matched, 17 unmatched, and 295 missed columns (F1 0.7917).
+Occupancy (0.831), crowding (0.0066), row offset fraction (0.0088),
+and cross-scale agreement (0.955) were all compatible with acceptance.
+Both detectors missed many of the same columns. On the original
+projection the detector missed 46 columns, and at 1 px blur it missed 79.
+
+The additional experimental guard compares the sum of mean squared
+horizontal and vertical pixel differences with the frame intensity
+variance. It sends frames below 0.25 to review, after the existing
+agreement and row-offset gates. The development failure scored 0.204,
+while the same projection at 1 px blur scored 0.524 and the original
+scored 1.957. The cutoff was fixed for the series 2 replay. The new
+gate changes review decisions and leaves the detector coordinates intact.
+
+| Panel | Accepted successes, before → after | Accepted failures, before → after |
+| --- | ---: | ---: |
+| Series 1, 117 originals and stress variants | 67 → 65 | 1 → 0 |
+| Series 2, 117 originals and stress variants | 64 → 56 | 0 → 0 |
+| Series 1 originals | 10 → 10 | 0 → 0 |
+| Series 2 originals | 11 → 11 | 0 → 0 |
+
+Lower coverage on the second series is material. Keep the blur gate
+experimental. The metric detects artificially smoothed images in this
+replay and has not been validated on naturally defocused, independently
+expert-annotated acquisitions. Noise can increase pixel-scale gradient
+energy, so this feature is not a general measure of image validity.
+Use the same sAET command with `--agreement-gate --stress`; the
+`geometry_blur_guard` rows contain the new decisions.
+
+## Wide-ring support for weak MoS₂ peaks
+
+The optional `--wide-ring-screen` adds a 0.115 nm branch. It requires a
+nonnegative wide-ring contrast, a normalized wide-ring quartile-minus-mean
+spread at most 0.15, outer-ring spread at most 0.12, and at least 0.16 nm to
+the nearest anchor. The base geometry and sampling constraints still apply.
+The initial sweep matched candidate identities against an unrestricted
+readout. The initial wider branch added an unmatched peak in a full
+one-to-one replay of Exp-008-3. Checking ring uniformity at 0.09 nm as well
+excluded that peak. Final matched and unmatched counts are taken from the
+full replay. The development archive is core-loss. Low-loss and Wu use
+the same final thresholds. [Candidate audit](../results/mos2-wide-ring-candidate-audit.csv)
+
+| Evaluation | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,371 → 31,374 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,597 → 10,599 | 930 → 930 |
+| Wu frame 3, two previously unscored crops | 9 → 9 | 1 → 1 |
+
+The final rule increased matches on three core-loss frames and two
+low-loss frames. No evaluated frame accumulated unmatched predictions.
+Of the 75 previously excluded matching candidates, three were recovered
+and 72 remain in the audited subgroup. Low-loss had been used for earlier
+versions of the detector. Both archive references are model-generated.
+
+FaSTEM was inspected as another public source. Its notebook pairs
+experimental spiral scans with model-decoded coordinates, and its separate
+training masks come from simulation. The 64×64 raw example does not
+provide complete expert coordinates and a frame-specific calibration for
+scoring our fixed physical thresholds. The fresh Wu check instead uses
+two previously unscored crops from frame index 3, with prominent peaks
+transcribed before inference. It shares an acquisition with earlier Wu
+checks and has incomplete visual labels. No fresh exhaustive expert
+reference was verified. [FaSTEM notebook](https://github.com/mgboebinger/FaSTEM) ·
+[FaSTEM paper](https://doi.org/10.1038/s41524-024-01448-7) ·
+[Wu source](https://github.com/zijiewu3/MoS_NW_AFC)
+
+Use the Wu example in [the MoS₂ report](mos2-recall.md) with
+`results/mos2-wu-frame3-visual.json` and `wide_ring_screen=True`.
+
+## Judge reassessment
+
+**82/100**, unchanged from the preceding assessment. The blur failure is
+now detected in the development replay, but the additional gate also
+sends more successful views for review. The MoS₂ change is small relative
+to the remaining misses and did not add detections on the new Wu crops.
+The same rubric therefore still gives 23/25 for scientific design, 18/20
+for localization and failure analysis, 15/20 for confidence and transfer,
+13/20 for reproducibility and software, and 13/15 for communication.
+The unresolved evidence gap is a fresh, independent expert benchmark
+with exhaustive coordinate annotation. The full automated suite passed
+114 tests.

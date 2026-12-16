@@ -72,6 +72,16 @@ def row_offset_fraction(image):
     return float(np.mean(np.median(jumps, axis=1)**2) / energy)
 
 
+def gradient_energy_fraction(image):
+    """Measure pixel-scale intensity variation relative to global variation."""
+    image = np.asarray(image, dtype=float)
+    variance = np.var(image)
+    if variance == 0:
+        return 0.0
+    return float(sum(np.mean(np.diff(image, axis=axis)**2) for axis in (0, 1)
+                     if image.shape[axis] > 1) / variance)
+
+
 def audit_views(views, stress):
     for frame, image, reference in views:
         variants = stress_views(image, seed=118 + frame) if stress else [("original", image)]
@@ -85,6 +95,7 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
     records = []
     for frame, condition, image, reference in audit_views(views, stress):
         row_offset = row_offset_fraction(image) if agreement_gate else None
+        gradient_energy = gradient_energy_fraction(image) if agreement_gate else None
         _, points, _, score, _, occupancy, crowding, rescued = evaluate_crop(image, PIXEL_NM, previous)
         score = spatial_score(score, crowding, rescued, previous)
         options = [("v6", points, score, occupancy, crowding, None)]
@@ -112,8 +123,11 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                 agreement_ok = accepted and agreement >= .80
                 options.append(("geometry_agreement", coarse, occupancy if agreement_ok else 0.,
                                 occupancy, crowding, agreement))
-                options.append(("geometry_row_guard", coarse,
-                                occupancy if agreement_ok and row_offset <= .50 else 0.,
+                row_ok = agreement_ok and row_offset <= .50
+                options.append(("geometry_row_guard", coarse, occupancy if row_ok else 0.,
+                                occupancy, crowding, agreement))
+                options.append(("geometry_blur_guard", coarse,
+                                occupancy if row_ok and gradient_energy >= .25 else 0.,
                                 occupancy, crowding, agreement))
         for method, points, score, occupancy, crowding, agreement in options:
             records.append({
@@ -121,7 +135,8 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                 **({"condition": condition} if stress else {}), "score": score,
                 "accepted": score >= previous["minimum_occupancy"],
                 "occupancy": occupancy, "close_fraction": crowding,
-                **({"scale_agreement": agreement, "row_offset_fraction": row_offset} if agreement_gate else {}),
+                **({"scale_agreement": agreement, "row_offset_fraction": row_offset,
+                    "gradient_energy_fraction": gradient_energy} if agreement_gate else {}),
                 **localization_metrics(points, reference, pixel_size_nm=PIXEL_NM),
             })
     summary = []

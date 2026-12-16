@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False, wide_ring=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -174,6 +174,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    outer_ring |= wide_ring
     inner_ring |= outer_ring
     uniform_ring |= inner_ring
     narrow_peak |= uniform_ring
@@ -197,7 +198,8 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
             wide_scale = np.median(reference - surround.mean(axis=1))
             if wide_scale > 0:
                 center, surround = contrasts(candidates, .115)
-                wide = (center - np.quantile(surround, .75, axis=1)) / wide_scale
+                wide_quartile = np.quantile(surround, .75, axis=1)
+                wide = (center - wide_quartile) / wide_scale
                 even_shell = distances.std(axis=1) <= .009
                 angular |= (wide >= .05) & even_shell
                 if strong_contrast:
@@ -232,11 +234,16 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
                 if outer_ring and pixel_nm <= .023:
                     alternate |= ((outer >= .15) & (outer_spread <= .08) & (wide >= 0)
                                   & (distances[:, 0] >= .145) & (distances[:, -1] <= .186))
+                if wide_ring and pixel_nm <= .023:
+                    wide_spread = (wide_quartile - surround.mean(axis=1)) / wide_scale
+                    alternate |= ((wide >= 0) & (wide_spread <= .15)
+                                  & (distances[:, 0] >= .16) & (outer_spread <= .12))
         accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False):
+    outer_ring_screen = outer_ring_screen or wide_ring_screen
     inner_ring_screen = inner_ring_screen or outer_ring_screen
     uniform_ring_screen = uniform_ring_screen or inner_ring_screen
     narrow_screen = narrow_screen or uniform_ring_screen
@@ -297,6 +304,7 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 (uniform_ring_screen, "uniform_ring_repair", {"uniform_ring": True}),
                                 (inner_ring_screen, "inner_ring_repair", {"inner_ring": True}),
                                 (outer_ring_screen, "outer_ring_repair", {"outer_ring": True}),
+                                (wide_ring_screen, "wide_ring_repair", {"wide_ring": True}),
                             )
                             for enabled, method, options in variants:
                                 if not enabled:
@@ -336,6 +344,7 @@ def main():
     parser.add_argument("--uniform-ring-screen", action="store_true")
     parser.add_argument("--inner-ring-screen", action="store_true")
     parser.add_argument("--outer-ring-screen", action="store_true")
+    parser.add_argument("--wide-ring-screen", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -350,7 +359,8 @@ def main():
         contrast_screen=args.contrast_screen, shell_screen=args.shell_screen,
         isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen,
         uniform_ring_screen=args.uniform_ring_screen, inner_ring_screen=args.inner_ring_screen,
-        outer_ring_screen=args.outer_ring_screen)
+        outer_ring_screen=args.outer_ring_screen,
+        wide_ring_screen=args.wide_ring_screen)
 
 
 
