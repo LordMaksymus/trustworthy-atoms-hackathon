@@ -73,6 +73,7 @@ def main():
     parser.add_argument("--outer-ring-screen", action="store_true")
     parser.add_argument("--wide-ring-screen", action="store_true")
     parser.add_argument("--weak-outer-screen", action="store_true")
+    parser.add_argument("--tight-neighbor-screen", action="store_true")
     args = parser.parse_args()
     annotations = json.loads(args.annotations.read_text())
     views = visual_views(args.archive, annotations) if args.archive else figure_views(args.figure, annotations)
@@ -84,7 +85,8 @@ def main():
         isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen,
         uniform_ring_screen=args.uniform_ring_screen, inner_ring_screen=args.inner_ring_screen,
         outer_ring_screen=args.outer_ring_screen,
-        wide_ring_screen=args.wide_ring_screen, weak_outer_screen=args.weak_outer_screen)
+        wide_ring_screen=args.wide_ring_screen, weak_outer_screen=args.weak_outer_screen,
+        tight_neighbor_screen=args.tight_neighbor_screen)
 
 
 if __name__ == "__main__":

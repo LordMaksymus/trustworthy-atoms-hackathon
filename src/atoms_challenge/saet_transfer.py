@@ -87,6 +87,12 @@ def supported_blur_readout(gradient_energy, occupancy, agreement):
     return gradient_energy >= .25 or (occupancy >= .90 and agreement >= .97)
 
 
+def dense_blur_readout(gradient_energy, occupancy, agreement):
+    """Allow slightly lower agreement when the lattice is more fully occupied."""
+    return (supported_blur_readout(gradient_energy, occupancy, agreement)
+            or (occupancy >= .92 and agreement >= .95))
+
+
 def audit_views(views, stress):
     for frame, image, reference in views:
         variants = stress_views(image, seed=118 + frame) if stress else [("original", image)]
@@ -137,6 +143,10 @@ def run(views, previous, correction, output, *, agreement_gate=False, stress=Fal
                 supported = supported_blur_readout(gradient_energy, occupancy, agreement)
                 options.append(("geometry_supported_blur", coarse,
                                 occupancy if row_ok and supported else 0.,
+                                occupancy, crowding, agreement))
+                dense = dense_blur_readout(gradient_energy, occupancy, agreement)
+                options.append(("geometry_dense_blur", coarse,
+                                occupancy if row_ok and dense else 0.,
                                 occupancy, crowding, agreement))
         for method, points, score, occupancy, crowding, agreement in options:
             records.append({

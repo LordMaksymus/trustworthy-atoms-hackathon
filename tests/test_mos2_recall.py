@@ -241,3 +241,15 @@ def test_weak_outer_screen_keeps_wide_ring_comparator(tmp_path):
     with (tmp_path / "frames.csv").open() as stream:
         metrics = {row["method"]: row for row in csv.DictReader(stream)}
     assert metrics["wide_ring_repair"]["fp"] == metrics["weak_outer_repair"]["fp"] == "0"
+
+
+def test_tight_neighbor_screen_keeps_weak_outer_comparator(tmp_path):
+    import csv
+
+    from atoms_challenge.mos2_recall import run
+
+    run([("blank", np.zeros((24, 24)), np.empty((0, 2)), .015625)],
+        tmp_path, tight_neighbor_screen=True)
+    with (tmp_path / "frames.csv").open() as stream:
+        metrics = {row["method"]: row for row in csv.DictReader(stream)}
+    assert metrics["weak_outer_repair"]["fp"] == metrics["tight_neighbor_repair"]["fp"] == "0"

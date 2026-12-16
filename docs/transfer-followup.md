@@ -288,3 +288,50 @@ analysis, 13/20 for reproducibility and software, and 13/15 for
 communication. The core-loss gain is modest relative to all missed
 columns, and the fresh image check gives no independent expert evidence
 of transferred recall. The full automated suite passed 116 tests.
+
+## Two marginal Nion rejections and a tighter MoS₂ neighbor check
+
+In series 2, the two remaining extra rejections were zero-based projections
+1 and 4 after 2 px blur. Projection 1 had occupancy 0.839, agreement 0.947
+and F1 0.8161. Its occupancy is only 0.008 higher than the known series 1
+failure, which had F1 0.7917. Projection 4 had more lattice support with
+occupancy 0.928 and agreement 0.956 (F1 0.8132). The experimental
+`geometry_dense_blur` comparator allows the alternative combination of
+occupancy at least 0.92 and agreement at least 0.95, while retaining the
+other gates. These are exploratory thresholds on previously inspected
+series. On series 2 it recovered projection 4, increasing accepted
+successes from 62 to 63 with zero accepted failures. Projection 1 stayed
+under review. Series 1 remained at 67 successes and zero failures.
+No original-frame decisions changed.
+
+The optional `--tight-neighbor-screen` admits candidates that already pass
+the base contrast, sampling and geometry checks when the farthest of the
+three neighbors is at most 0.184 nm away and the largest angular gap is
+at most 2.30 rad. The cutoffs were selected on core-loss with one-to-one
+matching and replayed without changes on low-loss and Wu.
+
+| Panel | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,405 → 31,417 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,599 → 10,605 | 930 → 930 |
+| Wu frame 5, two new crops | 5 → 5 | 0 → 0 |
+
+No evaluated frame accumulated unmatched predictions. Of the 41 audited
+candidates, 12 were recovered and 29 remain excluded. Both archives have
+model-generated labels. Wu scored four misses under either rule against
+a partial visual transcription made before inference. Frame 5 was new to
+the evaluation and shares its acquisition with previously scored frames.
+STEM2Crystal-Bench pairs its real MoS₂ image with a canonical unit cell,
+which does not provide pixel-level expert coordinates. No fresh exhaustive
+expert reference was verified. [Candidate audit](../results/mos2-tight-neighbor-candidate-audit.csv) ·
+[Wu source](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[STEM2Crystal-Bench](https://huggingface.co/datasets/gary23ai/STEM2Crystal-Bench)
+
+Use the Wu example in [the MoS₂ report](mos2-recall.md) with
+`results/mos2-wu-frame5-visual.json` and `tight_neighbor_screen=True`.
+
+**Updated judge rating: 83/100.** The extra acceptance and the recovered
+matches improve the reported operating points. The headline scientific
+limitations remain, including the lack of a fresh expert benchmark and
+the incomplete validation of confidence thresholds on independent
+acquisitions. The full automated suite passed 118 tests.

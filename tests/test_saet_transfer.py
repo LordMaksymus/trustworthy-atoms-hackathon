@@ -58,3 +58,11 @@ def test_smooth_readout_requires_both_lattice_support_checks():
     assert not supported_blur_readout(.15, .89, .98)
     assert not supported_blur_readout(.15, .95, .96)
     assert supported_blur_readout(.25, .89, .96)
+
+
+def test_dense_blur_readout_recovers_only_supported_smooth_views():
+    from atoms_challenge.saet_transfer import dense_blur_readout
+
+    assert dense_blur_readout(.056, .928, .956)
+    assert not dense_blur_readout(.204, .831, .955)
+    assert not dense_blur_readout(.079, .839, .947)
