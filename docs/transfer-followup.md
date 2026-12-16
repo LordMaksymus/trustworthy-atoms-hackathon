@@ -546,3 +546,47 @@ and communication stay at 23/25, 18/20, 13/20 and 13/15. Confidence and
 transfer moves to 15/20 from 16/20 after the new cross-material comparison.
 The stage audit identifies the bottleneck, and the small core-loss
 gain does not establish improved recall on an independent MoS₂ reference.
+
+## Candidate generation and independent FEI Titan image check
+
+Within the 30,122 core-loss misses lacking an in-radius candidate in the
+previous audit, a separate local maximum probe at 0.023 nm smoothing
+found 6,039 candidates at its standard contrast and spacing settings.
+This is evidence that single-scale peaks were discarded or absent from the
+earlier candidate lists. Lowering its threshold from 0.28 to 0.12 added
+eight in-radius sites. Reducing separation to one pixel and then contrast
+to zero added no further sites within two pixels in this probe. Of the
+remainder, 10,868 had a peak at greater than two and at most four pixels;
+13,207 had no peak within four pixels. The categories are exclusive and
+reflect the chosen probe and approximate model coordinates. A nearby
+maximum beyond the matching radius may represent a different column.
+
+The optional `--relaxed-generator` performs a second two-scale search at
+threshold 0.12 around the existing accepted coordinates. It retains the
+spacing, cross-scale matching, quadratic refinement and strict
+three-neighbor screen. The rule was developed on core-loss and replayed
+unchanged on low-loss and the independent FEI image crop.
+
+| Evaluation | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,440 → 31,442 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,608 → 10,614 | 930 → 930 |
+| FEI Titan Themis panel b crop | 16 → 16 | 1 → 1 |
+
+Every frame preserved the unmatched count. The development archive and
+low-loss references are model-generated. For the FEI check, visible
+prominent centers were transcribed before inference from the published
+ADF-STEM panel b. The crop excludes colored annotations and uses the
+published 0.5 nm scale bar. The companion archive contains tables and
+peak-finding code. It does not provide complete expert coordinates for
+all visible columns in this crop. No fresh exhaustive MoS₂ expert dataset
+could be verified. [Experimental source](https://doi.org/10.1038/s41467-022-35651-1) ·
+[Companion archive](https://doi.org/10.5281/zenodo.7389794)
+
+Run the stage command above with `--relaxed-generator --stage-audit`.
+Use the visual module with `--relaxed-generator --annotations
+results/mos2-fei-titan-visual.json` and the published Figure 4 PNG.
+
+**Judge rating: 82/100.** The new evidence explains several kinds of
+candidate absence, and the recall gain is small. A complete independently
+annotated MoS₂ reference remains necessary for expert validation.

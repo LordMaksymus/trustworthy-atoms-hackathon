@@ -126,12 +126,12 @@ def quadratic_peak(image, point):
     return np.array([x, y]) + offset if np.max(np.abs(offset)) <= 1 else point
 
 
-def interior_weak_peaks(image, anchors, pixel_nm):
+def interior_weak_peaks(image, anchors, pixel_nm, *, threshold=.28):
     """Search inside the exclusion footprint, then require local lattice support."""
     data = np.asarray(image, dtype=float)
     residual = data - gaussian_filter(data, .208 / pixel_nm)
     readouts = [
-        predict(residual, sigma / pixel_nm, min_distance=2, threshold=.28, candidate_radius=1)
+        predict(residual, sigma / pixel_nm, min_distance=2, threshold=threshold, candidate_radius=1)
         for sigma in (.016, .023)
     ]
     first, second = [interior(readout["xy"], image.shape) for readout in readouts]
@@ -294,7 +294,37 @@ def stage_losses(reference, generated, interior_candidates, final, tolerance=2.0
     }
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False, weak_inner_screen=False, narrow_core_screen=False, stage_audit=False):
+def generation_diagnostics(image, pixel_nm, truth, generated, pool, final):
+    """Probe missing sites with a fixed nested ladder of local maximum screens."""
+    pairs, _ = match_coordinates(final, truth)
+    missing = np.ones(len(truth), dtype=bool)
+    missing[pairs[:, 1]] = False
+
+    def covered(candidates, radius=2):
+        return cKDTree(candidates).query(truth)[0] <= radius
+
+    missing &= ~(covered(generated) | covered(pool) | covered(final))
+    residual = image - gaussian_filter(image, .208 / pixel_nm)
+    readouts = [
+        interior(predict(residual, .023 / pixel_nm, min_distance=spacing,
+                         threshold=threshold, candidate_radius=1)["xy"], image.shape)
+        for spacing, threshold in ((2, .28), (2, .12), (1, .12), (1, 0.))
+    ]
+    baseline, contrast, separation, minimum = [covered(points) for points in readouts]
+    return {
+        "single_scale_standard": int(np.count_nonzero(missing & baseline)),
+        "lower_contrast_only": int(np.count_nonzero(missing & ~baseline & contrast)),
+        "remove_separation": int(np.count_nonzero(missing & ~(baseline | contrast) & separation)),
+        "near_zero_contrast": int(np.count_nonzero(missing & ~(baseline | contrast | separation) & minimum)),
+        "distance_2_to_4_px": int(np.count_nonzero(missing & ~(baseline | contrast | separation | minimum)
+                                                  & covered(readouts[-1], 4))),
+        "no_peak_within_4_px": int(np.count_nonzero(missing & ~(baseline | contrast | separation | minimum)
+                                                  & ~covered(readouts[-1], 4))),
+    }
+
+
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False, weak_inner_screen=False, narrow_core_screen=False, stage_audit=False, relaxed_generator=False):
+    narrow_core_screen = narrow_core_screen or relaxed_generator
     weak_inner_screen = weak_inner_screen or narrow_core_screen or stage_audit
     dual_ring_screen = dual_ring_screen or weak_inner_screen
     ring_decay_screen = ring_decay_screen or dual_ring_screen
@@ -378,11 +408,17 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 recovered_peaks = screen_interior_peaks(
                                     image, edge_points, recovered, pixel_nm, **options)
                                 methods.append((method, np.vstack((edge_points, recovered_peaks))))
+        if relaxed_generator:
+            final = dict(methods)["narrow_core_repair"]
+            added = interior_weak_peaks(image, final, pixel_nm, threshold=.12)
+            kept = screen_interior_peaks(image, final, added, pixel_nm, strict=True)
+            methods.append(("relaxed_generator", np.vstack((final, kept))))
         if stage_audit:
             generated = np.vstack((interior(old, image.shape), fine, coarse, *weak, fine_candidates))
             pool = np.vstack((edge_points, recovered))
-            stages.append({"image_id": identity, **stage_losses(
-                truth, generated, pool, dict(methods)["weak_inner_repair"])})
+            final = dict(methods)["weak_inner_repair"]
+            stages.append({"image_id": identity, **stage_losses(truth, generated, pool, final),
+                           **generation_diagnostics(image, pixel_nm, truth, generated, pool, final)})
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -426,6 +462,7 @@ def main():
     parser.add_argument("--weak-inner-screen", action="store_true")
     parser.add_argument("--narrow-core-screen", action="store_true")
     parser.add_argument("--stage-audit", action="store_true")
+    parser.add_argument("--relaxed-generator", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -443,7 +480,7 @@ def main():
         outer_ring_screen=args.outer_ring_screen,
         wide_ring_screen=args.wide_ring_screen, weak_outer_screen=args.weak_outer_screen,
         tight_neighbor_screen=args.tight_neighbor_screen, short_ring_screen=args.short_ring_screen, ring_decay_screen=args.ring_decay_screen, dual_ring_screen=args.dual_ring_screen, weak_inner_screen=args.weak_inner_screen,
-        narrow_core_screen=args.narrow_core_screen, stage_audit=args.stage_audit)
+        narrow_core_screen=args.narrow_core_screen, stage_audit=args.stage_audit, relaxed_generator=args.relaxed_generator)
 
 
 
