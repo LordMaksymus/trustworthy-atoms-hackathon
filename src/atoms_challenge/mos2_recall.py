@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
 from .baseline import predict
@@ -146,7 +146,37 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm):
+    """Check added peaks for local contrast and a balanced three-column shell."""
+    if len(anchors) < 3 or not len(candidates):
+        return np.empty((0, 2))
+    smoothed = gaussian_filter(np.asarray(image, dtype=float), .023 / pixel_nm)
+    angles = np.arange(12) * np.pi / 6
+    ring = np.column_stack((np.cos(angles), np.sin(angles))) * (.065 / pixel_nm)
+
+    def contrasts(points):
+        center = map_coordinates(smoothed, points[:, ::-1].T, order=1, mode="nearest")
+        samples = (points[:, None] + ring)[..., ::-1].reshape(-1, 2)
+        values = map_coordinates(smoothed, samples.T, order=1, mode="nearest").reshape(-1, 12)
+        return center, values
+
+    center, around = contrasts(anchors)
+    normalizer = np.median(center - around.mean(axis=1))
+    if normalizer <= 0:
+        return np.empty((0, 2))
+    center, around = contrasts(candidates)
+    contrast = (center - np.quantile(around, .75, axis=1)) / normalizer
+    distances, neighbors = cKDTree(anchors).query(candidates, k=3)
+    distances *= pixel_nm
+    arms = anchors[neighbors] - candidates[:, None]
+    directions = np.sort(np.arctan2(arms[..., 1], arms[..., 0]), axis=1)
+    gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
+    accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
+                & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    return candidates[accepted]
+
+
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -180,6 +210,9 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                 if interior_repair:
                     recovered = interior_weak_peaks(image, edge_points, pixel_nm)
                     methods.append(("interior_repair", np.vstack((edge_points, recovered))))
+                    if screen_interior:
+                        kept = screen_interior_peaks(image, edge_points, recovered, pixel_nm)
+                        methods.append(("screened_repair", np.vstack((edge_points, kept))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -201,6 +234,7 @@ def main():
     parser.add_argument("--anchor", action="store_true")
     parser.add_argument("--weak-repair", action="store_true")
     parser.add_argument("--interior-repair", action="store_true")
+    parser.add_argument("--screen-interior", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -209,9 +243,10 @@ def main():
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
                  for frame, image, truth in project_views(args.saet_dir, 2, checksums))
-    repair = args.weak_repair or args.interior_repair
+    interior_repair = args.interior_repair or args.screen_interior
+    repair = args.weak_repair or interior_repair
     run(views, args.out, anchor=args.anchor or repair, weak_repair=repair,
-        interior_repair=args.interior_repair)
+        interior_repair=interior_repair, screen_interior=args.screen_interior)
 
 
 if __name__ == "__main__":

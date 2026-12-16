@@ -57,3 +57,17 @@ def test_quadratic_peak_recovers_off_pixel_maximum_and_keeps_flat_candidate():
     point = np.array([4., 4.])
     np.testing.assert_allclose(quadratic_peak(surface, point), [4.3, 3.8])
     np.testing.assert_array_equal(quadratic_peak(np.zeros((9, 9)), point), point)
+
+
+def test_interior_screen_requires_both_contrast_and_balanced_neighbors():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    y, x = np.indices((101, 101))
+    point = np.array([50., 50.])
+    anchors = point + 18 * np.array([[1., 0.], [-.5, .866], [-.5, -.866]])
+    image = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in anchors)
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01))
+    image += np.exp(-((x - 50)**2 + (y - 50)**2) / 8)
+    np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01), [point])
+    anchors[0] += [8, 0]
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01))
