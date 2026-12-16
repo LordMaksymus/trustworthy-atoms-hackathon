@@ -20,12 +20,12 @@ from .stability import refine_detections
 def stress_views(image, seed):
     """Produce deterministic perturbations while preserving the reference grid."""
     image = validated_image(image)
+    yield "original", image
     lo, hi = np.percentile(image, [1, 99])
     image = (image - lo) / max(hi - lo, 1e-12)
     rng = np.random.default_rng(seed)
     noise = rng.standard_normal(image.shape)
     stripes = rng.standard_normal((image.shape[0], 1))
-    yield "original", image
     for level in (0.1, 0.25, 0.5):
         yield f"noise-{level}", image + level * noise
         yield f"stripes-{level}", image + level * stripes

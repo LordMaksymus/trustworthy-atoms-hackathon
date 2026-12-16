@@ -19,7 +19,7 @@ Open `outputs/submission/index.html` for the method comparison, reference overla
 
 For an offline installation check, run `atoms-challenge demo`, then `atoms-challenge submission --data data/prepared/demo`. The built-in fixture exercises the workflow. The headline results come from the experimental dataset above.
 
-[Representative experimental overlay](docs/submission-overlay.png) · [Evaluation contract](docs/evaluation.md) · [Review policy and evidence map](docs/submission-review.md)
+[Representative experimental overlay](docs/submission-overlay.png) · [Evaluation contract](docs/evaluation.md) · [Review policy and evidence map](docs/submission-review.md) · [End-to-end judging audit](docs/judge-audit.md)
 
 ## The scientific problem
 

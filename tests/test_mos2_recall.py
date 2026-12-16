@@ -181,3 +181,15 @@ def test_uniform_ring_recovers_round_peak_with_a_close_anchor():
     np.testing.assert_array_equal(
         screen_interior_peaks(image, anchors, point[None], .01, uniform_ring=True), [point]
     )
+
+
+def test_run_enables_required_stages_for_uniform_ring_screen(tmp_path):
+    import csv
+
+    from atoms_challenge.mos2_recall import run
+
+    run([("blank", np.zeros((24, 24)), np.empty((0, 2)), .015625)],
+        tmp_path, uniform_ring_screen=True)
+    with (tmp_path / "frames.csv").open() as stream:
+        methods = {row["method"] for row in csv.DictReader(stream)}
+    assert {"weak_repair", "isolated_repair", "uniform_ring_repair"} <= methods

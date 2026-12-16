@@ -207,7 +207,13 @@ def evaluate(dataset, prediction_csv, out, split="test", tolerance=2.0, method=N
     rows = read_manifest(dataset, split)
     expected = {r["image_id"] for r in rows}
     with Path(prediction_csv).open(newline="") as fh:
-        predictions = list(csv.DictReader(fh))
+        reader = csv.DictReader(fh)
+        required = {"image_id", "x", "y", "image_confidence"}
+        if not required.issubset(reader.fieldnames or ()):
+            raise ValueError("Predictions CSV requires image_id, x, y and image_confidence")
+        predictions = list(reader)
+    if any(row[key] is None for row in predictions for key in required):
+        raise ValueError("Predictions CSV contains an incomplete row")
     if method is not None:
         predictions = [p for p in predictions if p.get("method") == method]
     elif len({p.get("method", "participant") for p in predictions}) > 1:

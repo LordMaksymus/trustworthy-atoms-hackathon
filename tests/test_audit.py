@@ -182,3 +182,12 @@ def test_fixed_gaussian_uses_identical_coordinates_with_a_learned_score():
     assert 0 <= score <= 1
     with pytest.raises(ValueError, match="Unknown detector"):
         infer_quality(image, model, detector="unknown")
+
+
+def test_stress_original_preserves_intensity_grid():
+    from atoms_challenge.audit import stress_views
+
+    image = np.arange(64, dtype=float).reshape(8, 8) * 3 + 10
+    condition, original = next(stress_views(image, seed=2))
+    assert condition == "original"
+    np.testing.assert_array_equal(original, image)

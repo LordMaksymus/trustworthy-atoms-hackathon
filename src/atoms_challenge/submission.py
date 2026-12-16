@@ -81,7 +81,7 @@ img{{width:100%;height:auto}}a{{color:#184ea1}}
 <p>{stress_failures} of {len(perturbed)} perturbed views have F1 below 0.8. Noise, row offsets and blur are applied to the same test images. Repeated views share a source and are dependent.</p>
 <h2>Evidence files</h2><ul>
 <li><a href="predictions.csv">Refined predictions in challenge format</a></li>
-<li><a href="baseline/predictions.csv">Raw and Gaussian controls</a></li>
+<li><a href="baseline/predictions.csv">Raw and Gaussian controls</a> and <a href="baseline/baseline.png">comparison plot</a></li>
 <li><a href="refined/per_image.csv">Per-view metrics</a></li>
 <li><a href="paired_columns.csv">Matched-column identity and displacement</a></li>
 <li><a href="refined/selective.csv">Refined risk and coverage</a></li>

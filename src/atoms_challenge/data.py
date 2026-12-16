@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -53,16 +54,25 @@ def split_for_group(group_id):
 
 def save_dataset(samples, out, metadata):
     out = Path(out)
-    if (out / "manifest.csv").exists():
-        raise FileExistsError(
-            f"Dataset already prepared: {out}; choose a new output directory"
-        )
-    (out / "images").mkdir(parents=True, exist_ok=True)
+    if out.is_symlink() or (out.exists() and (not out.is_dir() or any(out.iterdir()))):
+        raise FileExistsError(f"Dataset output is occupied: {out}; choose a new directory")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".prepare-", dir=out.parent) as temp:
+        staging = Path(temp)
+        _write_dataset(samples, staging, metadata)
+        read_manifest(staging)
+        staging.rename(out)
+    return out
+
+
+def _write_dataset(samples, out, metadata):
+    (out / "images").mkdir()
     rows, seen = [], set()
     for sample in samples:
+        sample = dict(sample)
         image = np.asarray(sample.pop("image"), dtype=np.float32)
-        if image.ndim != 2 or not np.isfinite(image).all():
-            raise ValueError("Images must be finite and two-dimensional")
+        if image.ndim != 2 or not image.size or not np.isfinite(image).all():
+            raise ValueError("Images must be non-empty, finite and two-dimensional")
         xy = validate_xy(sample.pop("xy"), image.shape)
         image_id = sample["image_id"]
         if image_id in seen or not image_id.replace("-", "").replace("_", "").isalnum():
@@ -82,21 +92,37 @@ def save_dataset(samples, out, metadata):
     (out / "metadata.json").write_text(
         json.dumps({**metadata, "n_images": len(rows)}, indent=2) + "\n"
     )
-    return out
 
 
 def read_manifest(directory, split=None):
     directory = Path(directory)
     with (directory / "manifest.csv").open(newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    groups = {}
+        reader = csv.DictReader(fh)
+        if not set(FIELDS).issubset(reader.fieldnames or ()):
+            raise ValueError("Manifest is missing required columns")
+        rows = list(reader)
+    root = directory.resolve()
+    groups, ids, files = {}, set(), set()
     for row in rows:
+        identity, group, file = (row[key] for key in ("image_id", "group_id", "file"))
+        if not identity or not group or not file:
+            raise ValueError("Manifest requires an image ID, group ID and file for each row")
+        if identity in ids:
+            raise ValueError(f"Duplicate manifest image ID: {identity}")
+        ids.add(identity)
+        if row["split"] not in ("train", "validation", "test"):
+            raise ValueError(f"Invalid manifest split for {identity}")
         if row["group_id"] in groups and groups[row["group_id"]] != row["split"]:
             raise ValueError("Group leakage: a base scene occurs in multiple splits")
         groups[row["group_id"]] = row["split"]
         candidate = (directory / row["file"]).resolve()
-        if not candidate.is_relative_to(directory.resolve()):
+        if not candidate.is_relative_to(root):
             raise ValueError("Manifest file escapes dataset directory")
+        if candidate in files:
+            raise ValueError(f"Manifest reuses the same sample file: {file}")
+        if not candidate.is_file():
+            raise ValueError(f"Manifest sample file is missing: {file}")
+        files.add(candidate)
     rows = [r for r in rows if split is None or r["split"] == split]
     if not rows:
         raise ValueError(f"No rows for split {split!r}")
@@ -105,4 +131,7 @@ def read_manifest(directory, split=None):
 
 def read_sample(directory, row):
     with np.load(Path(directory) / row["file"], allow_pickle=False) as d:
-        return np.asarray(d["image"], dtype=float), np.asarray(d["xy"], dtype=float)
+        image = np.asarray(d["image"], dtype=float)
+        if image.ndim != 2 or not image.size or not np.isfinite(image).all():
+            raise ValueError(f"Invalid image in sample {row['image_id']}")
+        return image, validate_xy(d["xy"], image.shape)

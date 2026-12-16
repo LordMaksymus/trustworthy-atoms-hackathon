@@ -27,11 +27,17 @@ def sparse_match(predicted, reference, tolerance):
     return np.column_stack((pred, ref)), np.linalg.norm(predicted[pred] - reference[ref], axis=1)
 
 
+def _coordinates(points):
+    points = np.asarray(points, dtype=float)
+    if points.ndim == 1 and points.size % 2 == 0:
+        return points.reshape(-1, 2)
+    if points.ndim != 2 or points.shape[1] != 2:
+        raise ValueError("Coordinates must have shape (N, 2)")
+    return points
+
+
 def match_coordinates(predicted, reference, tolerance=2.0):
-    predicted, reference = (
-        np.asarray(predicted, float).reshape(-1, 2),
-        np.asarray(reference, float).reshape(-1, 2),
-    )
+    predicted, reference = _coordinates(predicted), _coordinates(reference)
     if not np.isfinite(tolerance) or tolerance <= 0:
         raise ValueError("Matching tolerance must be finite and positive")
     if not np.isfinite(predicted).all() or not np.isfinite(reference).all():
@@ -58,6 +64,7 @@ def match_coordinates(predicted, reference, tolerance=2.0):
 
 
 def localization_metrics(predicted, reference, tolerance=2.0, pixel_size_nm=None):
+    predicted, reference = _coordinates(predicted), _coordinates(reference)
     pairs, errors = match_coordinates(predicted, reference, tolerance)
     tp, fp, fn = len(pairs), len(predicted) - len(pairs), len(reference) - len(pairs)
     precision = tp / (tp + fp) if tp + fp else (1.0 if not fn else 0.0)

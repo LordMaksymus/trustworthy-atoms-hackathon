@@ -70,3 +70,14 @@ def test_detection_metrics_respect_empty_duplicate_and_boundary_cases(
         assert accuracy["mean_error_nm"] == pytest.approx(0.1 * accuracy["mean_error_px"])
     else:
         assert accuracy["mean_error_px"] is accuracy["mean_error_nm"] is None
+
+
+def test_localization_counts_flat_pairs_consistently():
+    import pytest
+
+    from atoms_challenge.metrics import localization_metrics
+
+    metrics = localization_metrics([1, 2, 8, 9], [1, 2], tolerance=1)
+    assert (metrics["tp"], metrics["fp"], metrics["fn"]) == (1, 1, 0)
+    with pytest.raises(ValueError, match="shape"):
+        localization_metrics([[1, 2, 3], [4, 5, 6]], [[1, 2]])
