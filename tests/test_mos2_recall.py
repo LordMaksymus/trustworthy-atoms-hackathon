@@ -128,3 +128,19 @@ def test_compact_shell_recovers_weaker_peak_with_even_neighbor_spacing():
     np.testing.assert_array_equal(
         screen_interior_peaks(image, anchors, point[None], .01, compact_shell=True), [point]
     )
+
+
+def test_isolated_peak_tolerates_weak_wide_contrast_at_fine_sampling():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 134., 247.])
+    anchors = point + 16.5 * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    background = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in anchors)
+    radius = np.hypot(x - 50, y - 50)
+    image = background + .4 * np.exp(-radius**2 / 8) + .3 * np.exp(-(radius - 11.5)**2 / 2)
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01, compact_shell=True))
+    np.testing.assert_array_equal(
+        screen_interior_peaks(image, anchors, point[None], .01, isolated_peak=True), [point]
+    )

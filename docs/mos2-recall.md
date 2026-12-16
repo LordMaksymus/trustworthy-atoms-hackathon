@@ -111,3 +111,46 @@ derived with atom flipping and has already been used in this project.
 
 Use the archive and figure commands above with `--shell-screen`. For the new
 figure crop, use `results/mos2-antisites-a-visual.json`.
+
+## Recovery of separated peaks with weak wide-ring contrast
+
+Of the 167 remaining model-matched candidates, 144 exceeded a 130° neighbor
+gap, 133 exceeded a neighbor-distance standard deviation of 0.009 nm, 63 had
+0.09 nm ring contrast below 0.20, and 46 had negative 0.115 nm ring contrast.
+These groups overlap. The [candidate audit](../results/mos2-isolated-rejected-candidates.csv)
+includes the 167 matched and 17 unmatched candidates.
+
+The optional `--isolated-screen` adds a branch requiring at least 0.16 nm to
+the nearest anchor, at most 0.009 nm neighbor-distance standard deviation,
+and normalized contrast of at least 0.10 at 0.09 nm and −0.05 at 0.115 nm.
+The original inner contrast and geometry still apply. The branch now also
+requires the 0.023 nm smoothing sigma to span at least one pixel. This sampling
+guard was added after the initial frozen transfer result.
+
+| Evaluation | Frames | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: | ---: |
+| Core-loss, used to select contrast and geometry thresholds | 68 | 31,279 → 31,290 | 1,477 → 1,477 |
+| Low-loss, frozen thresholds | 18 | 10,578 → 10,583 | 930 → 930 |
+| Re:MoS₂ sAET series 1, first frozen check before sampling guard | 13 | 10,131 → 10,131 | 580 → 583 |
+| Re:MoS₂ sAET series 1, recheck with sampling guard | 13 | 10,131 → 10,131 | 580 → 580 |
+
+The guarded branch leaves 156 of the audited 167 candidates excluded. Unmatched
+counts stayed unchanged on every core-loss and low-loss frame. The low-loss
+archive was used for earlier detector development. The sAET comparison uses a
+different instrument (Nion UltraSTEM 100) and scores raw views against peaks
+extracted from processed images. The first transfer check exposed a precision
+regression against that reference. The guarded recheck measures abstention by
+the added branch at the 0.03434 nm/pixel sampling, not transferred recall.
+[sAET dataset and acquisition](https://www.physics.ucla.edu/research/imaging/sAET/)
+
+No fresh public reference with verified exhaustive expert annotation was
+found. AtomID-Net used Findfoci and Gaussian refinement and omitted weak sulfur
+from annotation. STEM2Crystal-Bench pairs its real MoS₂ example with a canonical
+unit cell and reuses the Hong figure rather than providing image-level expert
+marks. [AtomID-Net methods](https://onlinelibrary.wiley.com/doi/10.1002/smsc.202300031) ·
+[STEM2Crystal-Bench data card](https://huggingface.co/datasets/gary23ai/STEM2Crystal-Bench)
+
+```bash
+PYTHONPATH=src python -m atoms_challenge.mos2_recall --isolated-screen \
+  --saet-dir /path/to/saet --saet-cohort 1 --out outputs/mos2-isolated-saet1-guarded
+```

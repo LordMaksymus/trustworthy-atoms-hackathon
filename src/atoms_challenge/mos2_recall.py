@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -173,6 +173,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    compact_shell |= isolated_peak
     strong_contrast |= compact_shell
     if strict or balanced or strong_contrast:
         reference, surround = contrasts(anchors, .09)
@@ -199,11 +200,14 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
                 if compact_shell:
                     # Even neighbor spacing supports a peak whose wide ring is nearly flat.
                     alternate |= even_shell & (outer >= .20) & (wide >= 0)
+                if isolated_peak and .023 >= pixel_nm:
+                    # Additional separation from anchors limits overlap with their peaks.
+                    alternate |= even_shell & shell & (distances[:, 0] >= .16) & (wide >= -.05)
         accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -254,6 +258,10 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                         shell = screen_interior_peaks(
                                             image, edge_points, recovered, pixel_nm, compact_shell=True)
                                         methods.append(("shell_repair", np.vstack((edge_points, shell))))
+                                        if isolated_screen:
+                                            isolated = screen_interior_peaks(
+                                                image, edge_points, recovered, pixel_nm, isolated_peak=True)
+                                            methods.append(("isolated_repair", np.vstack((edge_points, isolated))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -271,6 +279,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--archive")
     source.add_argument("--saet-dir")
+    parser.add_argument("--saet-cohort", type=int, choices=(1, 2), default=2)
     parser.add_argument("--out", required=True)
     parser.add_argument("--anchor", action="store_true")
     parser.add_argument("--weak-repair", action="store_true")
@@ -280,7 +289,9 @@ def main():
     parser.add_argument("--balanced-screen", action="store_true")
     parser.add_argument("--contrast-screen", action="store_true")
     parser.add_argument("--shell-screen", action="store_true")
+    parser.add_argument("--isolated-screen", action="store_true")
     args = parser.parse_args()
+    args.shell_screen |= args.isolated_screen
     args.contrast_screen |= args.shell_screen
     args.balanced_screen |= args.contrast_screen
     if args.archive:
@@ -289,13 +300,14 @@ def main():
         checksums = {name: digest for digest, name in
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
-                 for frame, image, truth in project_views(args.saet_dir, 2, checksums))
+                 for frame, image, truth in project_views(args.saet_dir, args.saet_cohort, checksums))
     interior_repair = args.interior_repair or args.screen_interior or args.strict_screen or args.balanced_screen
     repair = args.weak_repair or interior_repair
     run(views, args.out, anchor=args.anchor or repair, weak_repair=repair,
         interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
         strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
-        contrast_screen=args.contrast_screen, shell_screen=args.shell_screen)
+        contrast_screen=args.contrast_screen, shell_screen=args.shell_screen,
+        isolated_screen=args.isolated_screen)
 
 
 if __name__ == "__main__":
