@@ -39,12 +39,14 @@ def main():
     parser.add_argument("--weak-repair", action="store_true")
     parser.add_argument("--interior-repair", action="store_true")
     parser.add_argument("--screen-interior", action="store_true")
+    parser.add_argument("--strict-screen", action="store_true")
     args = parser.parse_args()
     annotations = json.loads(args.annotations.read_text())
-    repair = args.interior_repair or args.screen_interior
+    repair = args.interior_repair or args.screen_interior or args.strict_screen
     run(visual_views(args.archive, annotations), args.out, anchor=True,
         weak_repair=args.weak_repair or repair, interior_repair=repair,
-        screen_interior=args.screen_interior)
+        screen_interior=args.screen_interior or args.strict_screen,
+        strict_screen=args.strict_screen)
 
 
 if __name__ == "__main__":

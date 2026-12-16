@@ -71,3 +71,15 @@ def test_interior_screen_requires_both_contrast_and_balanced_neighbors():
     np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01), [point])
     anchors[0] += [8, 0]
     assert not len(screen_interior_peaks(image, anchors, point[None], .01))
+
+
+def test_strict_screen_rejects_candidate_with_too_close_lattice_neighbor():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 120., 240.])
+    anchors = point + 14.8 * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    image = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in np.vstack((anchors, point)))
+    np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01), [point])
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01, strict=True))
