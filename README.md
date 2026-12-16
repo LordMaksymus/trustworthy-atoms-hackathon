@@ -101,3 +101,5 @@ The [spatial confidence audit](docs/confidence-v6-spacing.md) covers the three m
 The [local occupancy experiment](docs/confidence-v7-local.md) records the V6 and V7 comparison on two additional Sm-BFO acquisitions.
 
 The [UltraSTEM 100 transfer audit](docs/saet-transfer.md) compares the frozen V6 threshold and an experimental correction on two Re:MoS₂ regions.
+
+The [MoS₂ recall audit](docs/mos2-recall.md) records diagonal-peak recovery and a held-out evaluation on 68 experimental STEM views.
