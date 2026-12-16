@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -173,19 +173,27 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False)
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
-    if strict:
+    if strict or balanced:
         reference, surround = contrasts(anchors, .09)
         outer_scale = np.median(reference - surround.mean(axis=1))
         if outer_scale <= 0:
             return np.empty((0, 2))
         center, surround = contrasts(candidates, .09)
         outer = (center - np.quantile(surround, .75, axis=1)) / outer_scale
-        accepted &= ((outer >= .10) & (distances[:, 0] >= .15)
-                     & (gaps.max(axis=1) <= np.deg2rad(130)))
+        accepted &= (outer >= .10) & (distances[:, 0] >= .15)
+        angular = gaps.max(axis=1) <= np.deg2rad(130)
+        if balanced:
+            reference, surround = contrasts(anchors, .115)
+            wide_scale = np.median(reference - surround.mean(axis=1))
+            if wide_scale > 0:
+                center, surround = contrasts(candidates, .115)
+                wide = (center - np.quantile(surround, .75, axis=1)) / wide_scale
+                angular |= (wide >= .05) & (distances.std(axis=1) <= .009)
+        accepted &= angular
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -225,6 +233,9 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                         if strict_screen:
                             strict = screen_interior_peaks(image, edge_points, recovered, pixel_nm, strict=True)
                             methods.append(("strict_repair", np.vstack((edge_points, strict))))
+                            if balanced_screen:
+                                balanced = screen_interior_peaks(image, edge_points, recovered, pixel_nm, balanced=True)
+                                methods.append(("balanced_repair", np.vstack((edge_points, balanced))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -248,6 +259,7 @@ def main():
     parser.add_argument("--interior-repair", action="store_true")
     parser.add_argument("--screen-interior", action="store_true")
     parser.add_argument("--strict-screen", action="store_true")
+    parser.add_argument("--balanced-screen", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -256,11 +268,11 @@ def main():
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
                  for frame, image, truth in project_views(args.saet_dir, 2, checksums))
-    interior_repair = args.interior_repair or args.screen_interior or args.strict_screen
+    interior_repair = args.interior_repair or args.screen_interior or args.strict_screen or args.balanced_screen
     repair = args.weak_repair or interior_repair
     run(views, args.out, anchor=args.anchor or repair, weak_repair=repair,
-        interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen,
-        strict_screen=args.strict_screen)
+        interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
+        strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen)
 
 
 if __name__ == "__main__":

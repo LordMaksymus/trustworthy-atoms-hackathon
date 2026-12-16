@@ -83,3 +83,15 @@ def test_strict_screen_rejects_candidate_with_too_close_lattice_neighbor():
     image = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in np.vstack((anchors, point)))
     np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01), [point])
     assert not len(screen_interior_peaks(image, anchors, point[None], .01, strict=True))
+
+
+def test_balanced_screen_retains_strict_peak_and_recovers_balanced_shell():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 134., 247.])
+    anchors = point + 18 * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    image = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in np.vstack((anchors, point)))
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01, strict=True))
+    np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01, balanced=True), [point])
