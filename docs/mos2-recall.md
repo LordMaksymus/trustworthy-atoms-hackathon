@@ -30,3 +30,45 @@ PYTHONPATH=src python -m atoms_challenge.mos2_recall \
 | Core-loss holdout, two scales | 30,777 | 1,534 | 36,917 | 45.46% |
 
 The holdout contains 68 labelled views across eight experiments. Array slices without matching metadata are padding and excluded. Both revised methods improve pooled holdout recall and reduce unmatched predictions. The two-scale method is the conservative MoS₂ candidate: it reduces unmatched predictions in all eight held-out experiments, with increases on two individual views. The geometry variant improves the number of matches in each experiment and increases unmatched predictions in two experiments. Its development-panel unmatched count also rises. The two-scale method's higher pooled recall coexists with lower recall in five holdout experiments. Results bound what can be claimed from this reference and do not establish a per-frame guarantee.
+
+## Strong contrast on three rings
+
+Of the 227 candidates accepted by the original screen and rejected by the
+balanced screen, 210 matched a released reference coordinate with unrestricted
+interior recovery. Among those 210, 157 exceeded 130° while meeting both the
+nearest-anchor and outer-ring thresholds, 23 missed only the distance threshold
+among these three checks, six missed only the outer contrast threshold, 17
+missed both angle and distance, and seven missed both angle and outer contrast.
+The candidate-level audit is in
+[mos2-contrast-rejected-candidates.csv](../results/mos2-contrast-rejected-candidates.csv).
+Its match flag is from the unrestricted run. Final metrics use a fresh one-to-one
+assignment for each method and image.
+
+The optional contrast branch retains the original geometric limits, including
+the 135° maximum angle and 0.015 nm maximum neighbor-distance standard deviation.
+It requires normalized contrasts of at least 0.50, 0.28 and 0.05 at radii of
+0.065, 0.09 and 0.115 nm, respectively, and at least 0.147 nm to the nearest
+anchor. The thresholds were selected on the 68 previously seen core-loss frames.
+On those frames, matched predictions rose from 31,236 to 31,252 across 13 frames.
+The unmatched count remained 1,477 overall and was unchanged on every frame.
+Of the 210 matching candidates, 194 remain excluded. The released coordinates
+are model-generated and can miss or misplace real columns.
+
+For a separate frozen check, experimental panels d and e from the
+[Hong et al. ADF-STEM figure](https://commons.wikimedia.org/wiki/File:MoS2_antisites.jpg)
+were scored with visible centers transcribed before running the detector. Other
+panels from the publication had already been used. Both rules scored 25 matches,
+zero unmatched predictions and 18 misses. These two crops supplied no evidence
+of transferred recall gain, and the visual transcription has no expert
+adjudication. The open [Javed et al. archive](https://doi.org/10.5281/zenodo.19482837)
+provides real ADF-STEM TIFFs and pore measurements. The published annotation
+description covers pore measurements and does not establish a complete
+column-by-column reference. No suitable public expert reference was verified.
+
+```bash
+PYTHONPATH=src python -m atoms_challenge.mos2_recall --contrast-screen \
+  --archive /path/to/coreloss.zip --out outputs/mos2-contrast-core
+PYTHONPATH=src python -m atoms_challenge.mos2_visual --contrast-screen \
+  --figure /path/to/MoS2_antisites.jpg --annotations results/mos2-antisites-de-visual.json \
+  --out outputs/mos2-contrast-fresh
+```

@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -173,27 +173,32 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
-    if strict or balanced:
+    if strict or balanced or strong_contrast:
         reference, surround = contrasts(anchors, .09)
         outer_scale = np.median(reference - surround.mean(axis=1))
         if outer_scale <= 0:
             return np.empty((0, 2))
         center, surround = contrasts(candidates, .09)
         outer = (center - np.quantile(surround, .75, axis=1)) / outer_scale
-        accepted &= (outer >= .10) & (distances[:, 0] >= .15)
+        shell = (outer >= .10) & (distances[:, 0] >= .15)
         angular = gaps.max(axis=1) <= np.deg2rad(130)
-        if balanced:
+        alternate = np.zeros(len(candidates), dtype=bool)
+        if balanced or strong_contrast:
             reference, surround = contrasts(anchors, .115)
             wide_scale = np.median(reference - surround.mean(axis=1))
             if wide_scale > 0:
                 center, surround = contrasts(candidates, .115)
                 wide = (center - np.quantile(surround, .75, axis=1)) / wide_scale
                 angular |= (wide >= .05) & (distances.std(axis=1) <= .009)
-        accepted &= angular
+                if strong_contrast:
+                    # Strong signal on all rings can support a slightly distorted shell.
+                    alternate = ((contrast >= .50) & (outer >= .28)
+                                 & (wide >= .05) & (distances[:, 0] >= .147))
+        accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -236,6 +241,10 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                             if balanced_screen:
                                 balanced = screen_interior_peaks(image, edge_points, recovered, pixel_nm, balanced=True)
                                 methods.append(("balanced_repair", np.vstack((edge_points, balanced))))
+                                if contrast_screen:
+                                    contrast = screen_interior_peaks(
+                                        image, edge_points, recovered, pixel_nm, strong_contrast=True)
+                                    methods.append(("contrast_repair", np.vstack((edge_points, contrast))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
@@ -260,7 +269,9 @@ def main():
     parser.add_argument("--screen-interior", action="store_true")
     parser.add_argument("--strict-screen", action="store_true")
     parser.add_argument("--balanced-screen", action="store_true")
+    parser.add_argument("--contrast-screen", action="store_true")
     args = parser.parse_args()
+    args.balanced_screen |= args.contrast_screen
     if args.archive:
         views = external_views(args.archive)
     else:
@@ -272,7 +283,8 @@ def main():
     repair = args.weak_repair or interior_repair
     run(views, args.out, anchor=args.anchor or repair, weak_repair=repair,
         interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
-        strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen)
+        strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
+        contrast_screen=args.contrast_screen)
 
 
 if __name__ == "__main__":

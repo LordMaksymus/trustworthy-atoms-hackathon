@@ -64,14 +64,17 @@ def main():
     parser.add_argument("--screen-interior", action="store_true")
     parser.add_argument("--strict-screen", action="store_true")
     parser.add_argument("--balanced-screen", action="store_true")
+    parser.add_argument("--contrast-screen", action="store_true")
     args = parser.parse_args()
+    args.balanced_screen |= args.contrast_screen
     annotations = json.loads(args.annotations.read_text())
     repair = args.interior_repair or args.screen_interior or args.strict_screen or args.balanced_screen
     views = visual_views(args.archive, annotations) if args.archive else figure_views(args.figure, annotations)
     run(views, args.out, anchor=True,
         weak_repair=args.weak_repair or repair, interior_repair=repair,
         screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
-        strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen)
+        strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
+        contrast_screen=args.contrast_screen)
 
 
 if __name__ == "__main__":

@@ -95,3 +95,19 @@ def test_balanced_screen_retains_strict_peak_and_recovers_balanced_shell():
     image = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in np.vstack((anchors, point)))
     assert not len(screen_interior_peaks(image, anchors, point[None], .01, strict=True))
     np.testing.assert_array_equal(screen_interior_peaks(image, anchors, point[None], .01, balanced=True), [point])
+
+
+def test_strong_contrast_recovers_close_peak_only_with_clear_signal():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 120., 240.])
+    anchors = point + 14.8 * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    background = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in anchors)
+    peak = np.exp(-((x - 50)**2 + (y - 50)**2) / 8)
+    assert not len(screen_interior_peaks(background + peak, anchors, point[None], .01, balanced=True))
+    assert not len(screen_interior_peaks(background + .4 * peak, anchors, point[None], .01, strong_contrast=True))
+    np.testing.assert_array_equal(
+        screen_interior_peaks(background + peak, anchors, point[None], .01, strong_contrast=True), [point]
+    )
