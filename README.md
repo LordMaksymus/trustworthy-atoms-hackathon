@@ -99,3 +99,5 @@ The [weak-column recovery audit](docs/confidence-v5-rescue.md) covers the six re
 The [spatial confidence audit](docs/confidence-v6-spacing.md) covers the three missed FEI Titan cases and the fixed threshold on new Sm-BFO acquisitions.
 
 The [local occupancy experiment](docs/confidence-v7-local.md) records the V6 and V7 comparison on two additional Sm-BFO acquisitions.
+
+The [UltraSTEM 100 transfer audit](docs/saet-transfer.md) compares the frozen V6 threshold and an experimental correction on two Re:MoS₂ regions.
