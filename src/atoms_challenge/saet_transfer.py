@@ -41,7 +41,9 @@ def project_views(directory, cohort, checksums):
     for frame in range(13):
         image = raw[1:-1, 1:-1, frame]
         reference = prepared[:, :, frame]
-        if np.corrcoef(image[40:-40, 40:-40].ravel(), reference[40:-40, 40:-40].ravel())[0, 1] < .8:
+        aligned = [gaussian_filter(view, 1.2)[40:-40, 40:-40].ravel()
+                   for view in (image, reference)]
+        if np.corrcoef(*aligned)[0, 1] < .9:
             raise ValueError(f"Raw and processed views do not align for frame {frame}.")
         image, reference = image[135:375, 135:375], reference[135:375, 135:375]
         points = reference_points(reference)
