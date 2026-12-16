@@ -4,12 +4,13 @@ import argparse
 from hashlib import md5
 import io
 import json
+import re
 from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
 
-from .metrics import localization_metrics, pooled
+from .metrics import localization_metrics, match_coordinates, pooled
 from .run import write_csv
 from .saet_transfer import PIXEL_NM, project_views
 from .smbfo_rescue import interior
@@ -18,7 +19,10 @@ from .wei_grouped import detector
 PREVIOUS = (.028, .16, .18, True)
 REVISED = (.04, .16, .18, True)
 EXPERIMENTS = ("036", "040", "041")
-ARCHIVE_MD5 = "caa7634e5b533a7caf2d312e6fea5eaf"
+ARCHIVE_GROUPS = {
+    "caa7634e5b533a7caf2d312e6fea5eaf": EXPERIMENTS,
+    "f36c6939959546df2d57ba96e5078b33": None,
+}
 
 
 def convert_coordinates(records, source_scale, image_scale):
@@ -29,10 +33,17 @@ def convert_coordinates(records, source_scale, image_scale):
 
 
 def external_views(path):
-    if md5(Path(path).read_bytes()).hexdigest() != ARCHIVE_MD5:
+    digest = md5(Path(path).read_bytes()).hexdigest()
+    if digest not in ARCHIVE_GROUPS:
         raise ValueError("External archive differs from the published release.")
     with ZipFile(path) as archive:
-        for group in EXPERIMENTS:
+        groups = ARCHIVE_GROUPS[digest]
+        if groups is None:
+            groups = sorted(match[1] for name in archive.namelist()
+                            if (match := re.fullmatch(r"exports/Exp-(\d+)-ADF-stack.ndata1", name)))
+            if not groups or set(groups) & set(EXPERIMENTS):
+                raise ValueError("Held-out archive has no groups or overlaps the development group IDs.")
+        for group in groups:
             prefix = f"exports/Exp-{group}"
             with ZipFile(io.BytesIO(archive.read(f"{prefix}-ADF-stack.ndata1"))) as adf:
                 images = np.load(io.BytesIO(adf.read("data.npy")), allow_pickle=False)
@@ -47,7 +58,7 @@ def external_views(path):
                 raise ValueError("Image and label origins differ.")
             for frame, image in enumerate(images):
                 classes = label_meta["metadata"][str(frame)]["All coordinates"]
-                points = convert_coordinates([point for group in classes.values() for point in group],
+                points = convert_coordinates([point for coordinates in classes.values() for point in coordinates],
                                              source_scale[0]["scale"], image_scale[0]["scale"])
                 yield f"{prefix}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
 
@@ -57,8 +68,13 @@ def run(views, output):
     output.mkdir(parents=True, exist_ok=True)
     records = []
     for identity, image, truth, pixel_nm in views:
-        for name, settings in (("hexagonal", PREVIOUS), ("geometry", REVISED)):
-            points = detector(image, pixel_nm, settings, euclidean_candidates=name == "geometry")
+        old = detector(image, pixel_nm, PREVIOUS)
+        fine = detector(image, pixel_nm, PREVIOUS, euclidean_candidates=True)
+        coarse = detector(image, pixel_nm, REVISED, euclidean_candidates=True)
+        fine, coarse = (interior(points, image.shape) for points in (fine, coarse))
+        pairs, _ = match_coordinates(fine, coarse, tolerance=1.)
+        agree = (fine[pairs[:, 0]] + coarse[pairs[:, 1]]) / 2
+        for name, points in (("hexagonal", old), ("geometry", coarse), ("consensus", agree)):
             records.append({
                 "image_id": identity, "method": name,
                 **localization_metrics(interior(points, image.shape), truth, pixel_size_nm=pixel_nm),
@@ -66,7 +82,7 @@ def run(views, output):
     write_csv(output / "frames.csv", records)
     write_csv(output / "summary.csv", [
         {"method": method, **pooled([row for row in records if row["method"] == method])}
-        for method in ("hexagonal", "geometry")
+        for method in ("hexagonal", "geometry", "consensus")
     ])
 
 

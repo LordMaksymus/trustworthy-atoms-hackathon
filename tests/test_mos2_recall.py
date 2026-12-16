@@ -1,0 +1,20 @@
+import numpy as np
+import pytest
+
+from atoms_challenge.baseline import predict
+from atoms_challenge.mos2_recall import convert_coordinates
+
+
+def test_candidate_window_keeps_diagonal_peaks_outside_euclidean_limit():
+    image = np.zeros((40, 40))
+    image[12, 12] = 9
+    image[16, 16] = 6
+    image[13, 14] = 2
+    assert len(predict(image, min_distance=5)["xy"]) == 1
+    assert len(predict(image, min_distance=5, candidate_radius=3)["xy"]) == 2
+
+
+def test_annotations_are_scaled_in_xy_order():
+    np.testing.assert_array_equal(convert_coordinates([[6, 8, 0]], .01, .02), [[4, 3]])
+    with pytest.raises(ValueError, match="Invalid annotation"):
+        convert_coordinates([[6, 8, 0]], .01, 0)
