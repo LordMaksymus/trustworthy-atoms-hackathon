@@ -72,3 +72,42 @@ PYTHONPATH=src python -m atoms_challenge.mos2_visual --contrast-screen \
   --figure /path/to/MoS2_antisites.jpg --annotations results/mos2-antisites-de-visual.json \
   --out outputs/mos2-contrast-fresh
 ```
+
+## Recovery using even neighbor spacing
+
+Of the 194 remaining candidates that matched in the unrestricted run, 171
+exceeded a 130° neighbor gap, 133 exceeded a radial standard deviation of
+0.009 nm, 104 had wide-ring contrast below 0.05, 34 were closer than 0.15 nm
+to the nearest anchor, and 13 had outer-ring contrast below 0.10. These groups
+overlap. The [candidate audit](../results/mos2-shell-rejected-candidates.csv)
+includes the 194 matching and 17 unmatched candidates.
+
+The optional `--shell-screen` adds a branch requiring radial standard
+deviation at most 0.009 nm, normalized contrast of at least 0.20 at 0.09 nm,
+and nonnegative contrast at 0.115 nm. The original 0.065 nm contrast, 135°
+angular limit and 0.19 nm farthest-anchor limit still apply. Thresholds were
+selected on the core-loss panel. The balanced and strong-contrast modes are
+available for comparison.
+
+| Panel | Frames | Matches before → after | Unmatched before → after | Misses after |
+| --- | ---: | ---: | ---: | ---: |
+| Core-loss, used to select thresholds | 68 | 31,252 → 31,279 | 1,477 → 1,477 | 36,415 |
+| Low-loss, no threshold changes | 18 | 10,574 → 10,578 | 930 → 930 | 11,973 |
+| Previously unscored panel a crop, no threshold changes | 1 | 7 → 7 | 0 → 0 | 13 |
+
+The unmatched count was unchanged on every frame. Of the 194 matching
+candidates in the audited subgroup, 167 remain excluded. Both archives use the
+authors' model-generated coordinates, and low-loss had been used for earlier
+versions of the detector. Panel a was scored with an assistant's visual
+transcription created before inference. Other panels of the same acquisition
+publication had been evaluated previously. [Source figure](https://commons.wikimedia.org/wiki/File:MoS2_antisites.jpg)
+
+No public fresh test set with verified exhaustive expert annotation was
+found. Wu et al. hand-labeled 55 training instances; the published workflow
+uses a CNN ensemble to locate sites. The sAET reference includes S sites
+derived with atom flipping and has already been used in this project.
+[Wu et al.](https://www.nature.com/articles/s41524-026-02025-w) ·
+[sAET data and methods](https://www.physics.ucla.edu/research/imaging/sAET/)
+
+Use the archive and figure commands above with `--shell-screen`. For the new
+figure crop, use `results/mos2-antisites-a-visual.json`.
