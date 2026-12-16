@@ -1,0 +1,91 @@
+"""Evaluate geometry-aware peak finding against separately published MoS2 labels."""
+
+import argparse
+from hashlib import md5
+import io
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+import numpy as np
+
+from .metrics import localization_metrics, pooled
+from .run import write_csv
+from .saet_transfer import PIXEL_NM, project_views
+from .smbfo_rescue import interior
+from .wei_grouped import detector
+
+PREVIOUS = (.028, .16, .18, True)
+REVISED = (.04, .16, .18, True)
+EXPERIMENTS = ("036", "040", "041")
+ARCHIVE_MD5 = "caa7634e5b533a7caf2d312e6fea5eaf"
+
+
+def convert_coordinates(records, source_scale, image_scale):
+    points = np.asarray(records, dtype=float).reshape(-1, 3)
+    if not np.isfinite(points).all() or source_scale <= 0 or image_scale <= 0:
+        raise ValueError("Invalid annotation coordinates or pixel calibration.")
+    return points[:, [1, 0]] * (source_scale / image_scale)
+
+
+def external_views(path):
+    if md5(Path(path).read_bytes()).hexdigest() != ARCHIVE_MD5:
+        raise ValueError("External archive differs from the published release.")
+    with ZipFile(path) as archive:
+        for group in EXPERIMENTS:
+            prefix = f"exports/Exp-{group}"
+            with ZipFile(io.BytesIO(archive.read(f"{prefix}-ADF-stack.ndata1"))) as adf:
+                images = np.load(io.BytesIO(adf.read("data.npy")), allow_pickle=False)
+                image_meta = json.loads(adf.read("metadata.json"))
+            with ZipFile(io.BytesIO(archive.read(f"{prefix}-Label-stack.ndata1"))) as labels:
+                label_meta = json.loads(labels.read("metadata.json"))
+            image_scale, source_scale = (m["spatial_calibrations"][-2:] for m in (image_meta, label_meta))
+            for axes in (image_scale, source_scale):
+                if axes[0] != axes[1] or axes[0]["units"] != "nm":
+                    raise ValueError("Unexpected spatial calibration.")
+            if image_scale[0]["offset"] != source_scale[0]["offset"]:
+                raise ValueError("Image and label origins differ.")
+            for frame, image in enumerate(images):
+                classes = label_meta["metadata"][str(frame)]["All coordinates"]
+                points = convert_coordinates([point for group in classes.values() for point in group],
+                                             source_scale[0]["scale"], image_scale[0]["scale"])
+                yield f"{prefix}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
+
+
+def run(views, output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    records = []
+    for identity, image, truth, pixel_nm in views:
+        for name, settings in (("hexagonal", PREVIOUS), ("geometry", REVISED)):
+            points = detector(image, pixel_nm, settings, euclidean_candidates=name == "geometry")
+            records.append({
+                "image_id": identity, "method": name,
+                **localization_metrics(interior(points, image.shape), truth, pixel_size_nm=pixel_nm),
+            })
+    write_csv(output / "frames.csv", records)
+    write_csv(output / "summary.csv", [
+        {"method": method, **pooled([row for row in records if row["method"] == method])}
+        for method in ("hexagonal", "geometry")
+    ])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive")
+    source.add_argument("--saet-dir")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    if args.archive:
+        views = external_views(args.archive)
+    else:
+        checksums = {name: digest for digest, name in
+                     (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
+        views = ((str(frame), image, truth, PIXEL_NM)
+                 for frame, image, truth in project_views(args.saet_dir, 2, checksums))
+    run(views, args.out)
+
+
+if __name__ == "__main__":
+    main()

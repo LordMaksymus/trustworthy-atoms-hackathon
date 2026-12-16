@@ -13,7 +13,7 @@ def validated_image(image):
     return image / magnitude if magnitude > 1e100 else image
 
 
-def predict(image, sigma=0.0, min_distance=4, threshold=0.25):
+def predict(image, sigma=0.0, min_distance=4, threshold=0.25, *, candidate_radius=None):
     image = validated_image(image)
     if (
         not np.isfinite(sigma) or sigma < 0
@@ -24,7 +24,11 @@ def predict(image, sigma=0.0, min_distance=4, threshold=0.25):
     lo, hi = np.percentile(image, [1, 99])
     scaled = (image - lo) / max(hi - lo, 1e-12)
     processed = gaussian_filter(scaled, sigma) if sigma else scaled.copy()
-    size = 2 * min_distance + 1
+    if candidate_radius is None:
+        candidate_radius = min_distance
+    if not isinstance(candidate_radius, (int, np.integer)) or not 1 <= candidate_radius <= min_distance:
+        raise ValueError("Candidate radius must be an integer from one to min_distance.")
+    size = 2 * candidate_radius + 1
     # Require positive local prominence: constant images must yield no columns.
     floor = minimum_filter(processed, size=size, mode="reflect")
     mask = (

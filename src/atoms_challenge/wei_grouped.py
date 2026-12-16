@@ -32,7 +32,7 @@ def family(material):
     return re.sub(r"_\d+L$", "", material.partition("[")[0].strip())
 
 
-def detector(image, pixel_nm, settings):
+def detector(image, pixel_nm, settings, *, euclidean_candidates=False):
     if not np.isfinite(pixel_nm) or pixel_nm <= 0:
         raise ValueError("Detector settings in nanometers require a positive pixel calibration.")
     sigma_nm, distance_nm, threshold, local = settings
@@ -40,7 +40,8 @@ def detector(image, pixel_nm, settings):
     separation = int(np.clip(round(distance_nm / pixel_nm), 2, 32))
     if local:
         image = image - gaussian_filter(image, sigma=max(5.0, 2.0 * separation))
-    return predict(image, sigma, separation, threshold)["xy"]
+    radius = max(1, int(separation / np.sqrt(2))) if euclidean_candidates else None
+    return predict(image, sigma, separation, threshold, candidate_radius=radius)["xy"]
 
 
 def choose_setting(development, methods):
