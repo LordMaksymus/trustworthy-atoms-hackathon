@@ -1,5 +1,7 @@
 # Recovery of three weak interior peaks in MoS₂
 
+**Modality note.** The visual crops from Zenodo 11065629 are HRTEM, as described in the [source paper](https://pubs.acs.org/doi/abs/10.1021/acs.nanolett.4c02391). Their results are separate from the STEM validation.
+
 The three remaining visual marks in crop 2000-1000 are at (51,31), (38,54) and (65,55). A finer three-pixel local-maximum scan revealed weak maxima near all three positions. The previous narrow-scale detector still applied a column-spacing exclusion during candidate discovery. It missed weak maxima within the broader footprint of neighboring peaks. For (38,54), the estimated position also straddled the two-pixel scoring limit: the centroid was just over two pixels away, while a three-by-three quadratic fit located the maximum 1.88 pixels away.
 
 The new experimental path separates local peak discovery from the physical-spacing check. It uses two narrow Gaussian scales (0.016 and 0.023 nm), a normalized intensity floor of 0.28 and one-to-one agreement within one pixel. Candidates must be supported by surrounding columns. Quadratic localization is used only when the fitted Hessian is negative definite and the offset stays within one pixel. A final spacing check guards against duplicates introduced during refinement. Existing coordinates are preserved.

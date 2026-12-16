@@ -152,11 +152,11 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False)
         return np.empty((0, 2))
     smoothed = gaussian_filter(np.asarray(image, dtype=float), .023 / pixel_nm)
     angles = np.arange(12) * np.pi / 6
-    directions = np.column_stack((np.cos(angles), np.sin(angles)))
+    ring_directions = np.column_stack((np.cos(angles), np.sin(angles)))
 
     def contrasts(points, radius=.065):
         center = map_coordinates(smoothed, points[:, ::-1].T, order=1, mode="nearest")
-        samples = (points[:, None] + directions * (radius / pixel_nm))[..., ::-1].reshape(-1, 2)
+        samples = (points[:, None] + ring_directions * (radius / pixel_nm))[..., ::-1].reshape(-1, 2)
         values = map_coordinates(smoothed, samples.T, order=1, mode="nearest").reshape(-1, 12)
         return center, values
 

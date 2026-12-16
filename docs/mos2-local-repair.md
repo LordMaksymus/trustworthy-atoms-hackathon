@@ -1,5 +1,7 @@
 # Spatially supported recovery of weak MoS₂ peaks
 
+**Modality note.** The visual crops from Zenodo 11065629 are HRTEM, as described in the [source paper](https://pubs.acs.org/doi/abs/10.1021/acs.nanolett.4c02391). Their results are separate from the STEM validation.
+
 On Exp-000-7 and Exp-000-9, the coarse anchor missed 901 and 921 author-model reference points. At any inspected smoothing scale between 0.018 and 0.040 nm, at most 26 and 33 of those missing positions, respectively, lay within two pixels of a suitably separated raw-image detection. Relaxing cross-scale agreement alone therefore cannot recover most of the discrepancies. The underlying images and references can also disagree on weak sulfur sites.
 
 The experimental repair requires matching weak peak candidates at two narrower scales, 0.022 and 0.034 nm, within 0.75 pixels. A new peak must be 0.145 nm or farther from every retained detection and have three or more retained neighbors within 0.24 nm. The maximum angular gap between those neighbors must be no more than 165°, so candidates supported from only one side are excluded. Existing detections are preserved. The rule was frozen before scoring the fresh crops.

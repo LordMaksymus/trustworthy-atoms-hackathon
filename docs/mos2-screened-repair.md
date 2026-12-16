@@ -1,5 +1,7 @@
 # Screening weak interior detections in MoS₂
 
+**Modality note.** The visual crops from Zenodo 11065629 are HRTEM, as described in the [source paper](https://pubs.acs.org/doi/abs/10.1021/acs.nanolett.4c02391). Their results are separate from the STEM validation.
+
 The previous fine-window recovery added 3,704 matches and 3,823 unmatched detections on the 68 previously examined Dynamic STEM-EELS frames. A two-scale peak can persist on scan texture or a shoulder. Loose neighborhood support also allows an interstitial peak when three nearby anchors occupy an uneven shell.
 
 We compared candidates against the separately published model coordinates. A candidate's contrast is its intensity above the upper quartile of a 12-point ring at 0.065 nm, divided by the median center-to-ring contrast of retained columns in the frame. The median for matched additions was 0.276, compared with 0.166 for unmatched additions. The median maximum angle between adjacent neighbors was 132.5° for matched additions and 148.5° for unmatched additions. These are associations with the reference, which can itself contain localization errors.

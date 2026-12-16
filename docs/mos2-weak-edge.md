@@ -1,5 +1,7 @@
 # Weak peaks in four remaining MoS₂ misses
 
+**Modality note.** The visual crops from Zenodo 11065629 are HRTEM, as described in the [source paper](https://pubs.acs.org/doi/abs/10.1021/acs.nanolett.4c02391). Their results are separate from the STEM validation.
+
 The four reference points below were visually transcribed by the assistant in an earlier audit. The raw images have no verified human point labels. The distances refer to the nearest proposed detection in native pixels. The scoring tolerance is two pixels.
 
 | Crop center | Reference x,y | Observation |
