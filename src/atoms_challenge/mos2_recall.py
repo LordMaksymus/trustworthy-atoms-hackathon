@@ -9,6 +9,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from .metrics import localization_metrics, match_coordinates, pooled
 from .run import write_csv
@@ -69,6 +70,24 @@ def external_views(path):
                 yield f"Exp-{group}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
 
 
+def supported_additions(anchors, candidates, pixel_nm):
+    """Return observed peaks bracketed by at least three established columns."""
+    if len(anchors) < 3 or not len(candidates):
+        return np.empty((0, 2))
+    tree = cKDTree(anchors)
+    nearest = tree.query(candidates)[0] * pixel_nm
+    neighbors = tree.query_ball_point(candidates, .24 / pixel_nm)
+    added = []
+    for point, distance, indices in zip(candidates, nearest, neighbors, strict=True):
+        if distance < .145 or len(indices) < 3:
+            continue
+        arms = anchors[indices] - point
+        angles = np.sort(np.arctan2(arms[:, 1], arms[:, 0]))
+        if np.max(np.diff(np.r_[angles, angles[0] + 2 * np.pi])) <= np.deg2rad(165):
+            added.append(point)
+    return np.asarray(added, dtype=float).reshape(-1, 2)
+
+
 def run(views, output, *, anchor=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -82,7 +101,17 @@ def run(views, output, *, anchor=False):
         agree = (fine[pairs[:, 0]] + coarse[pairs[:, 1]]) / 2
         methods = [("hexagonal", old), ("geometry", coarse), ("consensus", agree)]
         if anchor:
-            methods.append(("coarse_anchor", coarse[pairs[:, 1]]))
+            retained = coarse[pairs[:, 1]]
+            methods.append(("coarse_anchor", retained))
+            weak = [
+                interior(detector(image, pixel_nm, (sigma, .16, .18, True),
+                                  euclidean_candidates=True), image.shape)
+                for sigma in (.022, .034)
+            ]
+            pairs, _ = match_coordinates(*weak, tolerance=.75)
+            candidates = weak[1][pairs[:, 1]]
+            added = supported_additions(retained, candidates, pixel_nm)
+            methods.append(("local_repair", np.vstack((retained, added))))
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,

@@ -27,3 +27,12 @@ def test_published_vector_marker_center_uses_panel_transform():
     marker = Element("path", {"d": "M 3 2 L 5 2 L 5 4 L 3 4 Z",
                               "transform": "matrix(2, 0, 0, 3, 10, 20)"})
     np.testing.assert_array_equal(placed_center(marker), [18, 29])
+
+
+def test_local_repair_needs_neighbors_on_multiple_sides():
+    from atoms_challenge.mos2_recall import supported_additions
+
+    angles = np.deg2rad([0, 120, 240])
+    anchors = np.column_stack((np.cos(angles), np.sin(angles))) * 18
+    candidates = np.array([[0, 0], [30, 0], [17, 0]])
+    np.testing.assert_array_equal(supported_additions(anchors, candidates, .01), [[0, 0]])
