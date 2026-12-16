@@ -40,6 +40,16 @@ def spatial_score(score, fraction, rescued, policy):
     return 0. if limit is not None and not rescued and fraction > limit else score
 
 
+def minimum_local_occupancy(points, shape, pixel_nm, lattice_nm, grid):
+    height, width = np.asarray(shape) - 2 * BORDER
+    counts, _, _ = np.histogram2d(
+        *points.T, bins=grid,
+        range=((BORDER, width + BORDER), (BORDER, height + BORDER)),
+    )
+    expected_per_cell = 2 * (width * height) * (pixel_nm / lattice_nm / grid) ** 2
+    return float(counts.min() / expected_per_cell)
+
+
 def evaluate_crop(image, pixel_nm, policy):
     if not np.isfinite(pixel_nm) or pixel_nm <= 0 or min(image.shape) <= 2 * BORDER:
         raise ValueError("A calibrated image with a nonempty interior is required.")
@@ -77,6 +87,9 @@ def run(views, policy, output):
     methods = ["v4", "v5"]
     if "maximum_base_close_fraction" in policy:
         methods.append("v6")
+    floor = policy.get("minimum_base_local_occupancy")
+    if floor is not None:
+        methods.append("v7")
     for identity, group, image, truth, pixel_nm in views:
         nonfinite = int(np.count_nonzero(~np.isfinite(image)))
         if nonfinite:
@@ -91,8 +104,16 @@ def run(views, policy, output):
         original = localization_metrics(base, reference, pixel_size_nm=pixel_nm)
         revised = localization_metrics(selected, reference, pixel_size_nm=pixel_nm) if rescued else original
         versions = [("v4", base_score, base_occupancy, original), ("v5", score, fraction, revised)]
+        local_min = None
         if "v6" in methods:
-            versions.append(("v6", spatial_score(score, clustered, rescued, policy), fraction, revised))
+            spatial = spatial_score(score, clustered, rescued, policy)
+            versions.append(("v6", spatial, fraction, revised))
+            if floor is not None:
+                local_min = minimum_local_occupancy(
+                    base, image.shape, pixel_nm, policy["lattice_nm"], policy["local_grid"]
+                )
+                local_score = 0. if not rescued and local_min < floor else spatial
+                versions.append(("v7", local_score, fraction, revised))
             if score >= policy["minimum_occupancy"] and revised["f1"] < .8:
                 close = close_neighbors(selected, pixel_nm, policy["minimum_spacing_nm"])
                 pairs, _ = match_coordinates(selected, reference)
@@ -106,6 +127,7 @@ def run(views, policy, output):
                 "image_id": identity, "group_id": group, "method": method,
                 "score": value, "rescued": rescued and method != "v4",
                 "occupancy": ratio, "nonfinite_pixels": nonfinite,
+                "minimum_base_local_occupancy": local_min,
                 "close_fraction": clustered if method != "v4" else None,
                 **metrics, "base_f1": original["f1"],
             })
@@ -130,7 +152,7 @@ def run(views, policy, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", required=True)
-    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "smbfo-v6", "smbfo-v6-extension", "wei"), required=True)
+    parser.add_argument("--source", choices=("smbfo-v3", "smbfo-v4", "smbfo-v6", "smbfo-v6-extension", "smbfo-v7", "wei"), required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--policy", default="results/confidence-v5-rescue.json")
     args = parser.parse_args()
@@ -139,9 +161,9 @@ def main():
         raise ValueError("Frozen base settings differ from the detector configuration.")
     sources = {"smbfo-v3": NEW_BFO,
                "smbfo-v4": json.loads(Path("results/confidence-v4-smbfo.json").read_text())["external_fields"]}
-    if args.source == "smbfo-v6":
+    if args.source in ("smbfo-v6", "smbfo-v7"):
         if "external_fields" not in policy:
-            parser.error("smbfo-v6 requires the v6 policy with pinned external fields")
+            parser.error("this source requires a policy with pinned external fields")
         sources[args.source] = policy["external_fields"]
     if args.source == "wei":
         views = wei_views(args.source_dir, policy["external_material"])
@@ -149,7 +171,9 @@ def main():
         extension = json.loads(Path("results/confidence-v6-extension-protocol.json").read_text())
         views = views_bfo(args.source_dir, extension["fields"], extension["grid"])
     else:
-        views = views_bfo(args.source_dir, sources[args.source])
+        grid = policy.get("external_grid") if args.source == "smbfo-v7" else None
+        views = (views_bfo(args.source_dir, sources[args.source], grid) if grid is not None
+                 else views_bfo(args.source_dir, sources[args.source]))
     run(views, policy, args.out)
 
 

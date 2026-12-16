@@ -58,3 +58,13 @@ def test_nonfinite_input_is_reported_and_abstained(tmp_path):
         rows = list(csv.DictReader(stream))
     assert {row["method"] for row in rows} == {"v4", "v5", "v6"}
     assert all(int(row["nonfinite_pixels"]) == 1 and float(row["score"]) == 0 for row in rows)
+
+
+def test_local_occupancy_flags_sparse_region_at_equal_global_count():
+    points = np.array([(29, 29), (79, 29), (29, 79), (79, 79)])
+    shape = (108, 108)
+    lattice_nm = .4
+    scale = np.sqrt(.5) * lattice_nm / 50
+    assert smbfo_rescue.minimum_local_occupancy(points, shape, scale, lattice_nm, 2) == pytest.approx(1)
+    points[0] = [78, 28]
+    assert smbfo_rescue.minimum_local_occupancy(points, shape, scale, lattice_nm, 2) == 0.
