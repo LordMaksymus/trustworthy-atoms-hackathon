@@ -1,0 +1,106 @@
+"""Audit threshold transfer to real Re:MoS2 ADF-STEM projections."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.io import loadmat
+from scipy.ndimage import gaussian_filter, maximum_filter
+
+from .metrics import localization_metrics, pooled
+from .run import write_csv
+from .smbfo_rescue import close_fraction, evaluate_crop, interior, spatial_score
+from .wei_grouped import detector
+
+PIXEL_NM = .03434
+
+
+def reference_points(image):
+    """Approximate prominent-column coordinates from the published processed image."""
+    smooth = gaussian_filter(image, .8)
+    contrast = smooth - gaussian_filter(smooth, 4.)
+    cutoff = .18 * np.quantile(contrast, .995)
+    peak = (contrast == maximum_filter(contrast, size=7)) & (contrast > cutoff)
+    y, x = np.where(peak)
+    return interior(np.column_stack((x, y)), image.shape)
+
+
+def project_views(directory, cohort, checksums):
+    arrays = []
+    for stem, key in (("raw", "Data"), ("prep", "NewDset2")):
+        name = f"{stem}{cohort}.mat"
+        path = Path(directory) / name
+        if sha256(path.read_bytes()).hexdigest() != checksums[name]:
+            raise ValueError(f"Unexpected checksum: {name}")
+        arrays.append(loadmat(path, variable_names=[key])[key])
+    raw, prepared = arrays
+    if prepared.shape != (510, 510, 13) or raw.shape != (512, 512, 14):
+        raise ValueError("Unexpected projection dimensions.")
+    for frame in range(13):
+        image = raw[1:-1, 1:-1, frame]
+        reference = prepared[:, :, frame]
+        if np.corrcoef(image[40:-40, 40:-40].ravel(), reference[40:-40, 40:-40].ravel())[0, 1] < .8:
+            raise ValueError(f"Raw and processed views do not align for frame {frame}.")
+        image, reference = image[135:375, 135:375], reference[135:375, 135:375]
+        points = reference_points(reference)
+        if not len(points):
+            raise ValueError("Empty processed-image reference.")
+        yield frame, image, points
+
+
+def run(views, previous, correction, output):
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    records = []
+    for frame, image, reference in views:
+        _, points, _, score, _, occupancy, crowding, rescued = evaluate_crop(image, PIXEL_NM, previous)
+        score = spatial_score(score, crowding, rescued, previous)
+        options = [("v6", points, score, occupancy, crowding)]
+        if correction:
+            points = interior(detector(image, PIXEL_NM, correction["detector"]), image.shape)
+            area = np.prod(np.asarray(image.shape) - 8) * PIXEL_NM**2
+            expected = 2 * area / (np.sqrt(3) * correction["repeat_nm"]**2)
+            occupancy = len(points) / expected
+            crowding = close_fraction(points, PIXEL_NM, previous["minimum_spacing_nm"])
+            accepted = occupancy <= previous["maximum_occupancy"] and crowding <= previous["maximum_base_close_fraction"]
+            options.append(("hexagonal", points, occupancy if accepted else 0., occupancy, crowding))
+        for method, points, score, occupancy, crowding in options:
+            records.append({
+                "projection": frame, "method": method, "score": score,
+                "accepted": score >= previous["minimum_occupancy"],
+                "occupancy": occupancy, "close_fraction": crowding,
+                **localization_metrics(points, reference, pixel_size_nm=PIXEL_NM),
+            })
+    summary = []
+    for method in dict.fromkeys(row["method"] for row in records):
+        rows = [row for row in records if row["method"] == method]
+        summary.append({
+            "method": method,
+            "successful": sum(row["f1"] >= .8 for row in rows),
+            "failed": sum(row["f1"] < .8 for row in rows),
+            "accepted_success": sum(row["accepted"] and row["f1"] >= .8 for row in rows),
+            "accepted_failure": sum(row["accepted"] and row["f1"] < .8 for row in rows),
+            **pooled(rows),
+        })
+    write_csv(output / "frames.csv", records)
+    write_csv(output / "summary.csv", summary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-dir", required=True)
+    parser.add_argument("--cohort", type=int, choices=(1, 2), required=True)
+    parser.add_argument("--correction", type=Path)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    checksums = {name: digest for digest, name in
+                 (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
+    previous = json.loads(Path("results/confidence-v6-spacing.json").read_text())
+    correction = json.loads(args.correction.read_text()) if args.correction else None
+    run(project_views(args.source_dir, args.cohort, checksums), previous, correction, args.out)
+
+
+if __name__ == "__main__":
+    main()
