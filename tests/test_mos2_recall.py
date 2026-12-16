@@ -253,3 +253,16 @@ def test_tight_neighbor_screen_keeps_weak_outer_comparator(tmp_path):
     with (tmp_path / "frames.csv").open() as stream:
         metrics = {row["method"]: row for row in csv.DictReader(stream)}
     assert metrics["weak_outer_repair"]["fp"] == metrics["tight_neighbor_repair"]["fp"] == "0"
+
+
+def test_stage_losses_distinguishes_candidate_absence_and_assignment():
+    from atoms_challenge.mos2_recall import stage_losses
+
+    reference = np.array([[0, 0], [1, 0], [10, 0], [20, 0], [30, 0]])
+    generated = np.array([[.4, 0], [10, 0], [20, 0]])
+    pool = np.array([[.4, 0], [20, 0]])
+    final = np.array([[.4, 0]])
+    assert stage_losses(reference, generated, pool, final) == {
+        "references": 5, "matched": 1, "no_generated_candidate": 1,
+        "preselection_loss": 1, "final_screen_loss": 1, "assignment_collision": 1,
+    }

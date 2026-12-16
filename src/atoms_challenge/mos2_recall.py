@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False, wide_ring=False, weak_outer=False, tight_neighbor=False, short_ring=False, ring_decay=False, dual_ring=False, weak_inner=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False, inner_ring=False, outer_ring=False, wide_ring=False, weak_outer=False, tight_neighbor=False, short_ring=False, ring_decay=False, dual_ring=False, weak_inner=False, narrow_core=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -174,6 +174,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    weak_inner |= narrow_core
     dual_ring |= weak_inner
     ring_decay |= dual_ring
     short_ring |= ring_decay
@@ -230,6 +231,9 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
                             short_spread = (np.quantile(surround, .75, axis=1)
                                             - surround.mean(axis=1)) / narrow_scale
                             alternate |= (gaps.max(axis=1) >= 2.34) & (short_spread <= .175)
+                            if narrow_core:
+                                alternate |= (narrow >= .475) & (contrast +
+                                    (inner_quartile - around.mean(axis=1)) / normalizer <= .475)
                             if dual_ring:
                                 alternate |= (short_spread <= .075) & (outer_spread <= .125)
                         if uniform_ring:
@@ -265,7 +269,33 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False, weak_inner_screen=False):
+def stage_losses(reference, generated, interior_candidates, final, tolerance=2.0):
+    """Attribute final misses by candidate availability, before one-to-one assignment."""
+    pairs, _ = match_coordinates(final, reference, tolerance)
+    missed = np.ones(len(reference), dtype=bool)
+    missed[pairs[:, 1]] = False
+    points = reference[missed]
+
+    def nearby(candidates):
+        if not len(candidates):
+            return np.zeros(len(points), dtype=bool)
+        return cKDTree(candidates).query(points)[0] <= tolerance
+
+    raw = nearby(generated)
+    pool = nearby(interior_candidates)
+    retained = nearby(final)
+    return {
+        "references": len(reference),
+        "matched": len(pairs),
+        "no_generated_candidate": int(np.count_nonzero(~(raw | pool | retained))),
+        "preselection_loss": int(np.count_nonzero(raw & ~pool & ~retained)),
+        "final_screen_loss": int(np.count_nonzero(pool & ~retained)),
+        "assignment_collision": int(np.count_nonzero(retained)),
+    }
+
+
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False, inner_ring_screen=False, outer_ring_screen=False, wide_ring_screen=False, weak_outer_screen=False, tight_neighbor_screen=False, short_ring_screen=False, ring_decay_screen=False, dual_ring_screen=False, weak_inner_screen=False, narrow_core_screen=False, stage_audit=False):
+    weak_inner_screen = weak_inner_screen or narrow_core_screen or stage_audit
     dual_ring_screen = dual_ring_screen or weak_inner_screen
     ring_decay_screen = ring_decay_screen or dual_ring_screen
     short_ring_screen = short_ring_screen or ring_decay_screen
@@ -287,7 +317,7 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
     anchor = anchor or weak_repair
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    records = []
+    records, stages = [], []
     for identity, image, truth, pixel_nm in views:
         old = detector(image, pixel_nm, PREVIOUS)
         fine = detector(image, pixel_nm, PREVIOUS, euclidean_candidates=True)
@@ -340,6 +370,7 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 (ring_decay_screen, "ring_decay_repair", {"ring_decay": True}),
                                 (dual_ring_screen, "dual_ring_repair", {"dual_ring": True}),
                                 (weak_inner_screen, "weak_inner_repair", {"weak_inner": True}),
+                                (narrow_core_screen, "narrow_core_repair", {"narrow_core": True}),
                             )
                             for enabled, method, options in variants:
                                 if not enabled:
@@ -347,12 +378,19 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 recovered_peaks = screen_interior_peaks(
                                     image, edge_points, recovered, pixel_nm, **options)
                                 methods.append((method, np.vstack((edge_points, recovered_peaks))))
+        if stage_audit:
+            generated = np.vstack((interior(old, image.shape), fine, coarse, *weak, fine_candidates))
+            pool = np.vstack((edge_points, recovered))
+            stages.append({"image_id": identity, **stage_losses(
+                truth, generated, pool, dict(methods)["weak_inner_repair"])})
         for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
                 **localization_metrics(interior(points, image.shape), truth, pixel_size_nm=pixel_nm),
             })
     write_csv(output / "frames.csv", records)
+    if stage_audit:
+        write_csv(output / "stage_losses.csv", stages)
     write_csv(output / "summary.csv", [
         {"method": method, **pooled([row for row in records if row["method"] == method])}
         for method in dict.fromkeys(row["method"] for row in records)
@@ -386,6 +424,8 @@ def main():
     parser.add_argument("--ring-decay-screen", action="store_true")
     parser.add_argument("--dual-ring-screen", action="store_true")
     parser.add_argument("--weak-inner-screen", action="store_true")
+    parser.add_argument("--narrow-core-screen", action="store_true")
+    parser.add_argument("--stage-audit", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -402,7 +442,8 @@ def main():
         uniform_ring_screen=args.uniform_ring_screen, inner_ring_screen=args.inner_ring_screen,
         outer_ring_screen=args.outer_ring_screen,
         wide_ring_screen=args.wide_ring_screen, weak_outer_screen=args.weak_outer_screen,
-        tight_neighbor_screen=args.tight_neighbor_screen, short_ring_screen=args.short_ring_screen, ring_decay_screen=args.ring_decay_screen, dual_ring_screen=args.dual_ring_screen, weak_inner_screen=args.weak_inner_screen)
+        tight_neighbor_screen=args.tight_neighbor_screen, short_ring_screen=args.short_ring_screen, ring_decay_screen=args.ring_decay_screen, dual_ring_screen=args.dual_ring_screen, weak_inner_screen=args.weak_inner_screen,
+        narrow_core_screen=args.narrow_core_screen, stage_audit=args.stage_audit)
 
 
 

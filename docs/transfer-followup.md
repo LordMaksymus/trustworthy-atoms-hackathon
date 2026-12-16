@@ -479,3 +479,70 @@ and `weak_inner_screen=True`.
 **Judge rating: 83/100.** The small development-set gain leaves the
 main limitations unchanged: confidence transfer and localization against
 full independent expert annotations. The full suite passed 118 tests.
+
+## Stage attribution and a separately annotated material
+
+The `--stage-audit` option audits misses from the frozen weak-inner
+readout. It compares distances to the union of generated peaks, the
+interior candidate pool, and final predictions before attributing the
+remaining misses. A reference with a nearby final prediction but no
+one-to-one match is an assignment collision.
+
+| Stage for final misses | Core-loss | Low-loss |
+| --- | ---: | ---: |
+| No generated candidate within 2 px | 30,122 | 8,820 |
+| Candidate generated, lost before the interior pool | 3,029 | 1,392 |
+| Interior candidate present, absent from final predictions | 3,106 | 1,731 |
+| Nearby final prediction assigned to another reference | 0 | 0 |
+| Total misses | 36,257 | 11,943 |
+
+These categories describe the tested detector and model-generated
+reference under the fixed radius. Candidate absence includes peaks
+rejected within generation and locations where peak coordinates are beyond
+the tolerance. It does not show that the underlying columns are physically
+absent. Roughly 83% of core-loss misses lack a nearby generated candidate.
+[Core-loss audit](../results/mos2-stage-losses-core.csv) ·
+[Low-loss audit](../results/mos2-stage-losses-low.csv)
+
+The optional narrow-core branch selects high contrast at radius 0.045 nm
+(quartile contrast at least 0.475) and lower mean contrast at radius 0.065 nm
+(at most 0.475), with the original geometry and sampling constraints. The
+rule was selected on core-loss. It restores three of the remaining nine
+audited candidates on three frames. The count of unmatched predictions
+stays at 1,477 and is unchanged on each frame. With the cutoffs frozen,
+low-loss remains at 10,608 matches and 930 unmatched predictions.
+[Audit](../results/mos2-narrow-core-candidate-audit.csv)
+
+```bash
+PYTHONPATH=src python -m atoms_challenge.mos2_recall --stage-audit \
+  --narrow-core-screen --archive /path/to/coreloss.zip --out outputs/mos2-stage
+```
+
+All seven available manual-label TIFF/CSV pairs from the catalyst archive
+were scored with the frozen generic project readouts and the existing 2 px
+radius. There are 5,816 author-marked targets. The reference covers catalyst
+metal centers. It does not establish a complete reference for every peak of
+the supporting material. This is a separate HAADF-STEM material transfer
+check, and no fully expert-annotated fresh MoS₂ dataset was verified.
+
+| Frozen readout | Matches | Unmatched predictions | Misses | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Raw | 3,669 | 100,511 | 2,147 | 0.067 |
+| Gaussian | 4,239 | 42,040 | 1,577 | 0.163 |
+| Raw-seeded refinement | 3,712 | 100,468 | 2,104 | 0.067 |
+
+Without mask or domain tuning, the generic workflow emits many detections
+outside the author-marked target set. This comparison does not support
+using it to count metal centers in these images. [Source archive](https://doi.org/10.5281/zenodo.8382198) ·
+[Per-image scores](../results/catalyst-frozen-frames.csv)
+
+```bash
+PYTHONPATH=src python -m atoms_challenge.catalyst_baseline \
+  --archive /path/to/Quantitative_description_dataset.zip --out outputs/catalyst-frozen
+```
+
+**Updated judge rating: 82/100.** Scientific design, localization, software
+and communication stay at 23/25, 18/20, 13/20 and 13/15. Confidence and
+transfer moves to 15/20 from 16/20 after the new cross-material comparison.
+The stage audit identifies the bottleneck, and the small core-loss
+gain does not establish improved recall on an independent MoS₂ reference.
