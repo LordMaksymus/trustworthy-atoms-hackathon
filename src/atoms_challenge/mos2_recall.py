@@ -69,7 +69,7 @@ def external_views(path):
                 yield f"Exp-{group}-{frame}", image, interior(points, image.shape), image_scale[0]["scale"]
 
 
-def run(views, output):
+def run(views, output, *, anchor=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -80,7 +80,10 @@ def run(views, output):
         fine, coarse = (interior(points, image.shape) for points in (fine, coarse))
         pairs, _ = match_coordinates(fine, coarse, tolerance=1.)
         agree = (fine[pairs[:, 0]] + coarse[pairs[:, 1]]) / 2
-        for name, points in (("hexagonal", old), ("geometry", coarse), ("consensus", agree)):
+        methods = [("hexagonal", old), ("geometry", coarse), ("consensus", agree)]
+        if anchor:
+            methods.append(("coarse_anchor", coarse[pairs[:, 1]]))
+        for name, points in methods:
             records.append({
                 "image_id": identity, "method": name,
                 **localization_metrics(interior(points, image.shape), truth, pixel_size_nm=pixel_nm),
@@ -88,7 +91,7 @@ def run(views, output):
     write_csv(output / "frames.csv", records)
     write_csv(output / "summary.csv", [
         {"method": method, **pooled([row for row in records if row["method"] == method])}
-        for method in ("hexagonal", "geometry", "consensus")
+        for method in dict.fromkeys(row["method"] for row in records)
     ])
 
 
@@ -98,6 +101,7 @@ def main():
     source.add_argument("--archive")
     source.add_argument("--saet-dir")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--anchor", action="store_true")
     args = parser.parse_args()
     if args.archive:
         views = external_views(args.archive)
@@ -106,7 +110,7 @@ def main():
                      (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
         views = ((str(frame), image, truth, PIXEL_NM)
                  for frame, image, truth in project_views(args.saet_dir, 2, checksums))
-    run(views, args.out)
+    run(views, args.out, anchor=args.anchor)
 
 
 if __name__ == "__main__":
