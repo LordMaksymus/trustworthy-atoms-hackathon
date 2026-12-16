@@ -369,3 +369,42 @@ Use the Wu example in the [MoS₂ report](mos2-recall.md) with
 **Judge rating: 83/100.** The previous five rubric subscores remain
 23/25, 18/20, 16/20, 13/20 and 13/15. The internal gain does not
 demonstrate transfer to a fresh expert benchmark. All 118 tests passed.
+
+## Neighborhood diagnostic and ring-decay recovery
+
+For the two disputed Nion projections, the median nearest-neighbor
+spacing was 0.2580 nm for the known series 1 failure and 0.2602 nm for
+the series 2 success. Their 10th to 90th percentile intervals were
+0.2172–0.2919 nm and 0.2175–0.2926 nm, respectively. Their median
+absolute deviations were 0.0193 and 0.0179 nm. A 4×4 occupancy grid
+contained 32–45 detections per cell in the failure and 23–50 in the
+successful projection. A preference for more uniform coverage would
+favor the failure. These overlapping measurements give no independent
+basis for lowering the threshold. The review decision stays unchanged.
+
+The optional `--ring-decay-screen` admits candidates meeting the original
+geometry and sampling checks with normalized mean contrast at least 0.525
+on the 0.065 nm ring and at most 0.45 on the 0.09 nm ring. These cutoffs
+were selected on core-loss. The other evaluations use the frozen rule.
+
+| Evaluation | Matches before → after | Unmatched before → after |
+| --- | ---: | ---: |
+| Core-loss, 68 frames | 31,424 → 31,430 | 1,477 → 1,477 |
+| Low-loss, 18 frames | 10,605 → 10,606 | 930 → 930 |
+| Previously unscored Wu crop | 6 → 6 | 1 → 1 |
+
+The two archives use model-generated references. The Wu crop comes
+from a previously used raw frame. Its prominent centers were
+transcribed before inference and the reference is incomplete. No fresh
+public exhaustive expert reference was verified. The published Wu
+hand labels cover a classifier support set rather than a full frame.
+[Wu study](https://www.nature.com/articles/s41524-026-02025-w) ·
+[Candidate audit](../results/mos2-ring-decay-candidate-audit.csv)
+
+For the Wu reproduction example use
+`results/mos2-wu-frame5-decay-visual.json` and `ring_decay_screen=True`.
+
+**Judge rating: 83/100.** The internal recall gain and one additional
+low-loss match do not materially change the overall rating. Reliable
+threshold transfer and recall against an independent expert reference
+remain the principal limitations. All 118 tests passed.
