@@ -9,7 +9,8 @@ import numpy as np
 from scipy.io import loadmat
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from .metrics import localization_metrics, pooled
+from .audit import stress_views
+from .metrics import localization_metrics, match_coordinates, pooled
 from .run import write_csv
 from .smbfo_rescue import close_fraction, evaluate_crop, interior, spatial_score
 from .wei_grouped import detector
@@ -52,14 +53,29 @@ def project_views(directory, cohort, checksums):
         yield frame, image, points
 
 
-def run(views, previous, correction, output):
+def agreement_fraction(primary, comparison, pixel_nm):
+    """Fraction of the two readouts' combined detections that agree spatially."""
+    if not len(primary) or not len(comparison):
+        return 0.0
+    pairs, _ = match_coordinates(primary, comparison, tolerance=.04 / pixel_nm)
+    return 2 * len(pairs) / (len(primary) + len(comparison))
+
+
+def audit_views(views, stress):
+    for frame, image, reference in views:
+        variants = stress_views(image, seed=118 + frame) if stress else [("original", image)]
+        for condition, view in variants:
+            yield frame, condition, view, reference
+
+
+def run(views, previous, correction, output, *, agreement_gate=False, stress=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
-    for frame, image, reference in views:
+    for frame, condition, image, reference in audit_views(views, stress):
         _, points, _, score, _, occupancy, crowding, rescued = evaluate_crop(image, PIXEL_NM, previous)
         score = spatial_score(score, crowding, rescued, previous)
-        options = [("v6", points, score, occupancy, crowding)]
+        options = [("v6", points, score, occupancy, crowding, None)]
         if correction:
             points = interior(detector(image, PIXEL_NM, correction["detector"]), image.shape)
             area = np.prod(np.asarray(image.shape) - 8) * PIXEL_NM**2
@@ -67,12 +83,29 @@ def run(views, previous, correction, output):
             occupancy = len(points) / expected
             crowding = close_fraction(points, PIXEL_NM, previous["minimum_spacing_nm"])
             accepted = occupancy <= previous["maximum_occupancy"] and crowding <= previous["maximum_base_close_fraction"]
-            options.append(("hexagonal", points, occupancy if accepted else 0., occupancy, crowding))
-        for method, points, score, occupancy, crowding in options:
+            options.append(("hexagonal", points, occupancy if accepted else 0., occupancy, crowding, None))
+            if agreement_gate:
+                fine = interior(detector(image, PIXEL_NM, correction["detector"],
+                                         euclidean_candidates=True), image.shape)
+                _, spacing, contrast, background = correction["detector"]
+                coarse = interior(detector(image, PIXEL_NM, (.04, spacing, contrast, background),
+                                           euclidean_candidates=True), image.shape)
+                agreement = agreement_fraction(coarse, fine, PIXEL_NM)
+                occupancy = len(coarse) / expected
+                crowding = close_fraction(coarse, PIXEL_NM, previous["minimum_spacing_nm"])
+                accepted = (occupancy <= previous["maximum_occupancy"]
+                            and crowding <= previous["maximum_base_close_fraction"])
+                options.append(("geometry_occupancy", coarse, occupancy if accepted else 0.,
+                                occupancy, crowding, agreement))
+                options.append(("geometry_agreement", coarse, occupancy if accepted and agreement >= .80 else 0.,
+                                occupancy, crowding, agreement))
+        for method, points, score, occupancy, crowding, agreement in options:
             records.append({
-                "projection": frame, "method": method, "score": score,
+                "projection": frame, "method": method,
+                **({"condition": condition} if stress else {}), "score": score,
                 "accepted": score >= previous["minimum_occupancy"],
                 "occupancy": occupancy, "close_fraction": crowding,
+                **({"scale_agreement": agreement} if agreement_gate else {}),
                 **localization_metrics(points, reference, pixel_size_nm=PIXEL_NM),
             })
     summary = []
@@ -96,12 +129,17 @@ def main():
     parser.add_argument("--cohort", type=int, choices=(1, 2), required=True)
     parser.add_argument("--correction", type=Path)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--agreement-gate", action="store_true")
+    parser.add_argument("--stress", action="store_true")
     args = parser.parse_args()
     checksums = {name: digest for digest, name in
                  (line.split() for line in Path("results/saet-source.sha256").read_text().splitlines())}
     previous = json.loads(Path("results/confidence-v6-spacing.json").read_text())
     correction = json.loads(args.correction.read_text()) if args.correction else None
-    run(project_views(args.source_dir, args.cohort, checksums), previous, correction, args.out)
+    if args.agreement_gate and correction is None:
+        parser.error("--agreement-gate requires --correction")
+    run(project_views(args.source_dir, args.cohort, checksums), previous, correction, args.out,
+        agreement_gate=args.agreement_gate, stress=args.stress)
 
 
 if __name__ == "__main__":

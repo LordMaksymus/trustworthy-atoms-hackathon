@@ -193,3 +193,15 @@ def test_run_enables_required_stages_for_uniform_ring_screen(tmp_path):
     with (tmp_path / "frames.csv").open() as stream:
         methods = {row["method"] for row in csv.DictReader(stream)}
     assert {"weak_repair", "isolated_repair", "uniform_ring_repair"} <= methods
+
+
+def test_inner_ring_experiment_exports_both_candidate_modes(tmp_path):
+    import csv
+
+    from atoms_challenge.mos2_recall import run
+
+    run([("blank", np.zeros((24, 24)), np.empty((0, 2)), .015625)],
+        tmp_path, inner_ring_screen=True)
+    with (tmp_path / "frames.csv").open() as stream:
+        metrics = {row["method"]: row for row in csv.DictReader(stream)}
+    assert metrics["uniform_ring_repair"]["fp"] == metrics["inner_ring_repair"]["fp"] == "0"
