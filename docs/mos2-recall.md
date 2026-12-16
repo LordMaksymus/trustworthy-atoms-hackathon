@@ -199,3 +199,80 @@ reference. [Irradiation archive](https://doi.org/10.5281/zenodo.19482837) ·
 Use the archive and figure commands above with `--narrow-screen`. For the new
 figure crop, use `results/mos2-hong-upper-visual.json` and the Hong vacancies
 figure.
+
+## Audit of the remaining 131 matches and short-ring uniformity
+
+The [candidate audit](../results/mos2-uniform-candidate-audit.csv) lists every
+candidate's image and reference position, prior rejection checks, and disposition
+under both new branches. It retains the 17 unmatched controls. On the first
+branch, 73 of the 131 previously matched candidates exceeded the short-ring
+spread threshold, 49 missed the 0.09 nm contrast threshold, 23 exceeded the
+radial-spread limit, and eight missed the wide-ring contrast threshold.
+These categories overlap.
+
+The optional `--uniform-ring-screen` uses the normalized difference between
+the upper quartile and mean around the 0.045 nm ring. A small difference
+supports the interpretation of a rounded local peak. The first branch
+requires this difference at most 0.09, outer contrast at least 0.20, wide
+contrast at least −0.10, nearest anchor at least 0.145 nm away and radial
+standard deviation at most 0.014 nm. The second branch allows short-ring
+spread at most 0.14 and outer contrast at least 0.10 when the nearest
+anchor is at least 0.155 nm away and radial standard deviation is at most
+0.010 nm. Both retain the original contrast and geometric checks and
+require a smoothing sigma of at least one pixel. Thresholds were selected
+on core-loss; low-loss and the new Wu crops were run with frozen thresholds.
+
+| Evaluation | Frames or crops | Matches before → after | Unmatched before → after | Misses after |
+| --- | ---: | ---: | ---: | ---: |
+| Core-loss, previously used for threshold selection | 68 | 31,315 → 31,349 | 1,477 → 1,477 | 36,345 |
+| Low-loss, frozen thresholds, previously used in development | 18 | 10,588 → 10,597 | 930 → 930 | 11,954 |
+| Wu et al. raw frame 0, separate acquisition, prominent visual centers only | 2 | 8 → 8 | 1 → 1 | 5 |
+
+The unmatched count was unchanged on every core-loss and low-loss frame.
+Of the audited 131 candidates, 34 were recovered and 97 remain excluded.
+Reinstating the entire original-screen prediction set increases matches to
+31,446 and unmatched predictions to 1,494. Thus accepting the entire
+remainder would recover 97 matches at the cost of 17 additional unmatched
+predictions against these model-generated references.
+
+The Wu check used two nonoverlapping crops from the first raw HAADF-STEM
+frame. The archive prefix contained the full first frame and its native
+0.0078125 nm pixel calibration. The visual reference covers conspicuous
+centers and was transcribed before scoring. The unmatched prediction could
+be a weak unlabeled column. The authors describe the linked data as example
+STEM images for their inference notebook, and describe hand labels for
+55 classifier training sites. Neither source establishes a complete
+expert test reference. No suitable public expert reference was verified.
+[Raw stack and notebook](https://github.com/zijiewu3/MoS_NW_AFC) ·
+[Acquisition and data methods](https://www.nature.com/articles/s41524-026-02025-w)
+
+To reproduce the Wu comparison from the complete source stack:
+
+```python
+import json
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+
+import numpy as np
+
+from atoms_challenge.mos2_recall import run
+from atoms_challenge.smbfo_rescue import interior
+
+annotations = json.loads(Path("results/mos2-wu-visual.json").read_text())
+with ZipFile("20250311-Exp-012-ADF-stack.ndata1") as source:
+    with source.open("data.npy") as data:
+        frame = np.load(data, allow_pickle=False)[annotations["frame"]]
+
+assert sha256(frame.tobytes()).hexdigest() == annotations["frame_sha256"]
+views = []
+for crop in annotations["crops"]:
+    x, y = crop["origin_xy"]
+    height, width = crop["shape"]
+    image = frame[y:y + height, x:x + width]
+    views.append((f"{x}-{y}", image, interior(crop["xy"], image.shape), annotations["pixel_nm"]))
+run(views, "outputs/mos2-uniform-wu", anchor=True, weak_repair=True,
+    interior_repair=True, screen_interior=True, strict_screen=True,
+    balanced_screen=True, contrast_screen=True, shell_screen=True,
+    isolated_screen=True, narrow_screen=True, uniform_ring_screen=True)
+```

@@ -163,3 +163,21 @@ def test_narrow_contrast_recovers_peak_between_slightly_uneven_neighbors():
     np.testing.assert_array_equal(
         screen_interior_peaks(image, anchors, point[None], .01, narrow_peak=True), [point]
     )
+
+
+def test_uniform_ring_recovers_round_peak_with_a_close_anchor():
+    from atoms_challenge.mos2_recall import screen_interior_peaks
+
+    point = np.array([50., 50.])
+    angles = np.deg2rad([0., 134., 247.])
+    radii = np.array([15., 17.3, 17.6])
+    anchors = point + radii[:, None] * np.column_stack((np.cos(angles), np.sin(angles)))
+    y, x = np.indices((101, 101))
+    background = sum(np.exp(-((x - px)**2 + (y - py)**2) / 8) for px, py in anchors)
+    peak = np.exp(-((x - 50)**2 + (y - 50)**2) / 8)
+    image = background + .4 * peak
+    assert not len(screen_interior_peaks(image, anchors, point[None], .01, narrow_peak=True))
+    assert not len(screen_interior_peaks(background, anchors, point[None], .01, uniform_ring=True))
+    np.testing.assert_array_equal(
+        screen_interior_peaks(image, anchors, point[None], .01, uniform_ring=True), [point]
+    )

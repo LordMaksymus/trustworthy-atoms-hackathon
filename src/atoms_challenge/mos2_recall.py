@@ -146,7 +146,7 @@ def interior_weak_peaks(image, anchors, pixel_nm):
     return interior(np.asarray(kept, dtype=float).reshape(-1, 2), image.shape)
 
 
-def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False):
+def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False, balanced=False, strong_contrast=False, compact_shell=False, isolated_peak=False, narrow_peak=False, uniform_ring=False):
     """Check added peaks for local contrast and a balanced three-column shell."""
     if len(anchors) < 3 or not len(candidates):
         return np.empty((0, 2))
@@ -173,6 +173,7 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
     gaps = np.diff(np.column_stack((directions, directions[:, 0] + 2 * np.pi)), axis=1)
     accepted = ((contrast >= .30) & (distances.std(axis=1) <= .015)
                 & (distances[:, -1] <= .19) & (gaps.max(axis=1) <= np.deg2rad(135)))
+    narrow_peak |= uniform_ring
     isolated_peak |= narrow_peak
     compact_shell |= isolated_peak
     strong_contrast |= compact_shell
@@ -212,11 +213,18 @@ def screen_interior_peaks(image, anchors, candidates, pixel_nm, *, strict=False,
                         narrow = (center - np.quantile(surround, .75, axis=1)) / narrow_scale
                         alternate |= ((narrow >= .46) & (wide >= -.05)
                                       & (distances[:, 0] >= .155) & (distances.std(axis=1) <= .011))
+                        if uniform_ring:
+                            ring_spread = (np.quantile(surround, .75, axis=1)
+                                           - surround.mean(axis=1)) / narrow_scale
+                            alternate |= ((ring_spread <= .09) & (outer >= .20) & (wide >= -.10)
+                                          & (distances[:, 0] >= .145) & (distances.std(axis=1) <= .014))
+                            alternate |= ((ring_spread <= .14) & (outer >= .10)
+                                          & (distances[:, 0] >= .155) & (distances.std(axis=1) <= .010))
         accepted &= (shell & angular) | alternate
     return candidates[accepted]
 
 
-def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False):
+def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False, screen_interior=False, strict_screen=False, balanced_screen=False, contrast_screen=False, shell_screen=False, isolated_screen=False, narrow_screen=False, uniform_ring_screen=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -262,6 +270,7 @@ def run(views, output, *, anchor=False, weak_repair=False, interior_repair=False
                                 (shell_screen, "shell_repair", {"compact_shell": True}),
                                 (isolated_screen, "isolated_repair", {"isolated_peak": True}),
                                 (narrow_screen, "narrow_repair", {"narrow_peak": True}),
+                                (uniform_ring_screen, "uniform_ring_repair", {"uniform_ring": True}),
                             )
                             for enabled, method, options in variants:
                                 if not enabled:
@@ -298,7 +307,9 @@ def main():
     parser.add_argument("--shell-screen", action="store_true")
     parser.add_argument("--isolated-screen", action="store_true")
     parser.add_argument("--narrow-screen", action="store_true")
+    parser.add_argument("--uniform-ring-screen", action="store_true")
     args = parser.parse_args()
+    args.narrow_screen |= args.uniform_ring_screen
     args.isolated_screen |= args.narrow_screen
     args.shell_screen |= args.isolated_screen
     args.contrast_screen |= args.shell_screen
@@ -316,7 +327,8 @@ def main():
         interior_repair=interior_repair, screen_interior=args.screen_interior or args.strict_screen or args.balanced_screen,
         strict_screen=args.strict_screen or args.balanced_screen, balanced_screen=args.balanced_screen,
         contrast_screen=args.contrast_screen, shell_screen=args.shell_screen,
-        isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen)
+        isolated_screen=args.isolated_screen, narrow_screen=args.narrow_screen,
+        uniform_ring_screen=args.uniform_ring_screen)
 
 
 if __name__ == "__main__":
